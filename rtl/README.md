@@ -344,6 +344,13 @@ Tests:
   ready, busy, CONFIG while busy), LOAD_BATCH received while PLAN runs, IRQ, SNAPSHOT / RESTORE, the post-TRAIN state
   loaded through LOAD, golden 12 OBSERVE, 13 PLAN_eval, 14 IMAGINE, 15 ENCODE (on the batch received during 09),
   ABORT of a running PLAN and SOFT_RESET: 81,530 checks.
+- `if_stress` (`make run_if`, tb/top/tb_top.sv, AXI only, ~5 s, no golden model): host-interface stress test
+  written to close the coverage holes. LOADs fed in bursts with idle gaps and a late last word, READ held by a full
+  FIFO_OUT; a LOAD_BATCH receive that outlives the command it started under (FIFO commands, LOAD 0x60, TRAIN /
+  ENCODE on the receiving or empty slot refused; READ accepted alongside; ABORT with only the receive running); a
+  receive completing while idle; ABORT during the microcode load and during an idle LOAD_BATCH; IRQ_EN read-back,
+  unmapped reads and writes; a microcode image with a missing entry and an undefined micro-op (BAD_OPCODE), then
+  reloaded: 50,587 checks.
 
 Payload lengths are not checked (a short payload leaves the command waiting for words; ABORT recovers).
 
@@ -375,6 +382,38 @@ Hardware added:
 32-element elementwise datapath (spec 6.7) would roughly halve.
 
 Not done: TRAIN's three Q16 loss outputs (spec 9.4; golden losses are floats); payload-length checks.
+
+## Coverage
+
+`make -j8 coverage` (about 42 min) rebuilds every testbench with Verilator line, branch, FSM and toggle coverage in
+build/cov, runs the regression (A2 smoke instead of the full A2), merges into build/cov/merged.dat and annotates the
+sources (build/cov/annotated, uncovered lines marked `%00`). `python3 scripts/cov_report.py` writes the per-file
+table and the list of uncovered points to build/cov/report.md.
+
+First run (2026-12-16), design files only: line 96.8 % (17 points uncovered), branch 96.3 % (37), toggle 84.8 %.
+Verilator found no FSMs to instrument (0 state / arc points); state coverage follows from the line coverage of the
+case items, arc coverage is not measured. The holes fall into four groups:
+- host-interface paths: a FIFO command while LOAD_BATCH receives, LOAD 0x60 while receiving, TRAIN / ENCODE on the
+  slot being received, ABORT during the microcode load or with only a receive running, IRQ_EN read-back, unmapped
+  register read, FIFO_IN running dry at the end of a payload, ACC_SAT at chip level;
+- numeric corners: planner value above r_max, action mean clamped at +-1, planner std floor, zero latent std, gradient
+  norm very large (negative clip shift) or all zero, V-group clipping active, all-zero weight tensor, tanh input
+  clamp, latent-normalizer blend (every 20th update: exercised by the full A2 run, not in the coverage run);
+- hardware the microcode never uses: sequencer address patches of d_addr, w_base, g_base, gb_base, the NOP
+  micro-op, DMA vector padding;
+- unreachable by construction: case defaults, the NA = 48 element guard, shift-range guards.
+Toggle holes are mostly constant CONFIG bits (only the default configuration is simulated), upper bits of counters
+and addresses, and wide gradient-sum words.
+
+Interface stress test (`if_stress`, added after the first run; merged with it): line 97.3 % (14), branch 97.2 % (28).
+wm_top is now at 100 % line and every branch except ACC_SAT (line 244), and the sequencer's undefined-micro-op path
+is covered. Two of the interface holes are unreachable with the current design and are waived:
+- chip-level ACC_SAT: the drain saturates only when |acc| + aligned bias exceeds 2^39 - 1; with 16-bit operands
+  |acc| <= K x 2^30 and the bias aligns to at most 2^38, so K must exceed ~256, but the only F-mode layers with a
+  bias have K <= 159 (B mode has no bias and K <= 384 < 512). The flag is tested at engine level (tb_prog sat case);
+- wm_dma line 364 (FIFO_IN short at the end of an inbound payload): the last payload word always holds a byte that
+  is consumed, so the flush is entered only after it arrived. It becomes reachable only with DMA vector padding,
+  which the microcode does not use (unused-hardware group).
 
 ## Proposed spec changes (from the RTL so far)
 
@@ -408,6 +447,7 @@ cd rtl
 make vectors   # regenerate tables and vectors from the golden model
 make test      # build and run all testbenches (primitives, matrix layers, step program, commands, sequencer,
                # optimizer, TRAIN, IMAGINE/ENCODE, whole chip through AXI)
+make run_if    # host-interface stress test (~5 s)
 make run_a2    # acceptance A2 co-simulation (~2.5 h; run_a2_smoke: 3 steps + 2 updates)
 make lint      # Verilator -Wall lint
 ```

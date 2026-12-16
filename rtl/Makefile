@@ -12,7 +12,7 @@ VEC   := $(CURDIR)/build/vec
 VFLAGS := --binary --timing -j 0 -MAKEFLAGS "CXX=g++ LINK=g++ AR=ar" -Wno-fatal -Wall -Wno-DECLFILENAME -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM \
           $(INC) +define+VEC=\"$(VEC)\"
 
-.PHONY: all test vectors lint clean run_mx run_core run_cmd run_seq run_opt run_trn run_ie run_sys run_a2 run_a2_smoke
+.PHONY: all test vectors lint clean run_mx run_core run_cmd run_seq run_opt run_trn run_ie run_sys run_a2 run_a2_smoke run_if
 all: test
 
 src/include/wm_tables.svh: scripts/gen_tables.py
@@ -112,16 +112,61 @@ $(VEC)/a2_seq.hex: scripts/gen_a2_vectors.py scripts/wmhost.py scripts/wmasm.py 
 $(VEC)/a2_smoke.hex: scripts/gen_a2_vectors.py scripts/wmhost.py
 	$(PYTHON) scripts/gen_a2_vectors.py --steps 3 --updates 2 --full-every 1 --tag a2_smoke
 
+# host-interface stress test (coverage holes: receive-only busy rule, ABORTs, FIFO_IN starvation, microcode errors)
+$(VEC)/if_stress.hex: scripts/gen_if_vectors.py scripts/wmhost.py scripts/wmcfg.py scripts/wmasm.py scripts/wmchip.py
+	$(PYTHON) scripts/gen_if_vectors.py
+
+run_if: build/tb_top/Vtb_top $(VEC)/if_stress.hex
+	@./build/tb_top/Vtb_top +prog=if_stress | grep -E "PASS|FAIL|MISMATCH|FATAL|cycles \("
+
 run_a2: build/tb_top/Vtb_top $(VEC)/a2_seq.hex
 	@./build/tb_top/Vtb_top +prog=a2_seq | grep -E "PASS|FAIL|MISMATCH|FATAL|cycles \("
 
 run_a2_smoke: build/tb_top/Vtb_top $(VEC)/a2_smoke.hex
 	@./build/tb_top/Vtb_top +prog=a2_smoke | grep -E "PASS|FAIL|MISMATCH|FATAL|cycles \("
 
-test: $(TESTS:%=run_%) run_mx run_core run_cmd run_seq run_opt run_trn run_ie run_sys
+test: $(TESTS:%=run_%) run_mx run_core run_cmd run_seq run_opt run_trn run_ie run_sys run_if
 
 lint:
 	$(VERILATOR) --lint-only -Wall -Wno-DECLFILENAME $(INC) $(SRC)
 
 clean:
 	rm -rf build
+
+# ---------------------------------------------------------------- coverage (line, branch, FSM, toggle)
+#   make -j8 coverage   rebuild every testbench with coverage into build/cov, run the regression (A2 smoke instead
+#                       of A2), merge into build/cov/merged.dat, annotate sources into build/cov/annotated
+COVFLAGS := --coverage-line --coverage-branch --coverage-fsm --coverage-toggle
+VCOV     := $(CONDA_BIN)/verilator_coverage
+COV_PRIM := $(TESTS:%=prim.%)
+COV_PROG := prog.mx_layers prog.core_step
+COV_CMD  := cmd.cmd_seq cmd.seq_loop cmd.opt_seq cmd.trn_seq cmd.ie_seq
+COV_TOP  := top.sys_seq top.a2_smoke top.if_stress
+COV_RUNS := $(COV_PRIM) $(COV_PROG) $(COV_CMD) $(COV_TOP)
+
+define COV_TB
+build/cov/tb_$(1)/Vtb_$(1): $(SRC) src/include/wm_tables.svh src/include/wm_cfg.svh tb/tb_util.svh
+	@mkdir -p build/cov
+	$(VERILATOR) $(VFLAGS) $(COVFLAGS) --top-module tb_$(1) -Mdir build/cov/tb_$(1) $(SRC) \
+	  $(firstword $(wildcard tb/prim/tb_$(1).sv tb/core/tb_$(1).sv tb/top/tb_$(1).sv)) > build/cov/tb_$(1).log 2>&1 \
+	  || (tail -30 build/cov/tb_$(1).log; false)
+endef
+$(foreach t,$(TESTS) prog cmd top,$(eval $(call COV_TB,$(t))))
+
+# $(1) = kind.prog (kind: prim / prog / cmd / top); runs testbench tb_<tb> with +prog=<prog>
+cov_tb = $(if $(filter prim,$(1)),$(2),$(1))
+define COV_RUN
+build/cov/dat/$(1).$(2).dat: build/cov/tb_$(call cov_tb,$(1),$(2))/Vtb_$(call cov_tb,$(1),$(2)) $(if $(filter prim,$(1)),$(VEC)/bitlen.hex,$(VEC)/$(2).hex)
+	@mkdir -p build/cov/dat
+	@./build/cov/tb_$(call cov_tb,$(1),$(2))/Vtb_$(call cov_tb,$(1),$(2)) +prog=$(2) +verilator+coverage+file+$$@ \
+	  | grep -E "PASS|FAIL|MISMATCH|FATAL" | tee build/cov/dat/$(1).$(2).txt
+endef
+$(foreach r,$(COV_RUNS),$(eval $(call COV_RUN,$(word 1,$(subst ., ,$(r))),$(word 2,$(subst ., ,$(r))))))
+
+coverage: $(COV_RUNS:%=build/cov/dat/%.dat)
+	$(VCOV) --write build/cov/merged.dat $^
+	$(VCOV) --write-info build/cov/merged.info build/cov/merged.dat
+	rm -rf build/cov/annotated
+	$(VCOV) --annotate build/cov/annotated --annotate-min 1 build/cov/merged.dat > build/cov/summary.txt
+	@cat build/cov/summary.txt
+.PHONY: coverage
