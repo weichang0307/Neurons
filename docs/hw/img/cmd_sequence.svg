@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="547.2pt" height="237.6pt" viewBox="0 0 547.2 237.6" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-10T11:13:58.836204</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.10.9, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 237.6 
+L 547.2 237.6 
+L 547.2 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 62.64 100.8 
+L 95.76 100.8 
+Q 100.8 100.8 100.8 105.84 
+L 100.8 124.56 
+Q 100.8 129.6 95.76 129.6 
+L 62.64 129.6 
+Q 57.6 129.6 57.6 124.56 
+L 57.6 105.84 
+Q 57.6 100.8 62.64 100.8 
+z
+" clip-path="url(#p314903be96)" style="fill: #eeedfe; stroke: #534ab7; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 109.44 100.8 
+L 207.36 100.8 
+Q 212.4 100.8 212.4 105.84 
+L 212.4 124.56 
+Q 212.4 129.6 207.36 129.6 
+L 109.44 129.6 
+Q 104.4 129.6 104.4 124.56 
+L 104.4 105.84 
+Q 104.4 100.8 109.44 100.8 
+z
+" clip-path="url(#p314903be96)" style="fill: #eeedfe; stroke: #534ab7; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 221.04 43.2 
+L 275.76 43.2 
+Q 280.8 43.2 280.8 48.24 
+L 280.8 66.96 
+Q 280.8 72 275.76 72 
+L 221.04 72 
+Q 216 72 216 66.96 
+L 216 48.24 
+Q 216 43.2 221.04 43.2 
+z
+" clip-path="url(#p314903be96)" style="fill: #faeeda; stroke: #854f0b; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 285.84 100.8 
+L 329.76 100.8 
+Q 334.8 100.8 334.8 105.84 
+L 334.8 124.56 
+Q 334.8 129.6 329.76 129.6 
+L 285.84 129.6 
+Q 280.8 129.6 280.8 124.56 
+L 280.8 105.84 
+Q 280.8 100.8 285.84 100.8 
+z
+" clip-path="url(#p314903be96)" style="fill: #eeedfe; stroke: #534ab7; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 61.2 61.2 
+Q 64.8 79.92 68.167748 97.432292 
+" clip-path="url(#p314903be96)" style="fill: none; stroke: #5f5e5a; stroke-width: 1.1; stroke-linecap: round"/>
+    <path d="M 69.497234 92.695999 
+L 68.167748 97.432292 
+L 65.176406 93.526928 
+z
+" clip-path="url(#p314903be96)" style="fill: #5f5e5a; stroke: #5f5e5a; stroke-width: 1.1; stroke-linecap: round"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 201.6 98.64 
+Q 208.8 85.32 215.415191 73.081896 
+" clip-path="url(#p314903be96)" style="fill: none; stroke: #5f5e5a; stroke-width: 1.1; stroke-linecap: round"/>
+    <path d="M 211.387562 75.906467 
+L 215.415191 73.081896 
+L 215.258271 77.998742 
+z
+" clip-path="url(#p314903be96)" style="fill: #5f5e5a; stroke: #5f5e5a; stroke-width: 1.1; stroke-linecap: round"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 280.8 72 
+Q 288 85.32 294.615191 97.558104 
+" clip-path="url(#p314903be96)" style="fill: none; stroke: #5f5e5a; stroke-width: 1.1; stroke-linecap: round"/>
+    <path d="M 294.458271 92.641258 
+L 294.615191 97.558104 
+L 290.587562 94.733533 
+z
+" clip-path="url(#p314903be96)" style="fill: #5f5e5a; stroke: #5f5e5a; stroke-width: 1.1; stroke-linecap: round"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 350.64 43.2 
+L 390.96 43.2 
+Q 396 43.2 396 48.24 
+L 396 66.96 
+Q 396 72 390.96 72 
+L 350.64 72 
+Q 345.6 72 345.6 66.96 
+L 345.6 48.24 
+Q 345.6 43.2 350.64 43.2 
+z
+" clip-path="url(#p314903be96)" style="fill: #faeeda; stroke: #854f0b; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 404.64 100.8 
+L 455.76 100.8 
+Q 460.8 100.8 460.8 105.84 
+L 460.8 124.56 
+Q 460.8 129.6 455.76 129.6 
+L 404.64 129.6 
+Q 399.6 129.6 399.6 124.56 
+L 399.6 105.84 
+Q 399.6 100.8 404.64 100.8 
+z
+" clip-path="url(#p314903be96)" style="fill: #e1f5ee; stroke: #0f6e56; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 411.84 43.2 
+L 452.16 43.2 
+Q 457.2 43.2 457.2 48.24 
+L 457.2 66.96 
+Q 457.2 72 452.16 72 
+L 411.84 72 
+Q 406.8 72 406.8 66.96 
+L 406.8 48.24 
+Q 406.8 43.2 411.84 43.2 
+z
+" clip-path="url(#p314903be96)" style="fill: #faeeda; stroke: #854f0b; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_12">
+    <path d="M 469.44 100.8 
+L 520.56 100.8 
+Q 525.6 100.8 525.6 105.84 
+L 525.6 124.56 
+Q 525.6 129.6 520.56 129.6 
+L 469.44 129.6 
+Q 464.4 129.6 464.4 124.56 
+L 464.4 105.84 
+Q 464.4 100.8 469.44 100.8 
+z
+" clip-path="url(#p314903be96)" style="fill: #e1f5ee; stroke: #0f6e56; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_13">
+    <path d="M 370.8 73.44 
+Q 387 86.04 402.229225 97.884953 
+" clip-path="url(#p314903be96)" style="fill: none; stroke: #5f5e5a; stroke-width: 1.1; stroke-linecap: round"/>
+    <path d="M 400.106745 93.447039 
+L 402.229225 97.884953 
+L 397.405406 96.920189 
+z
+" clip-path="url(#p314903be96)" style="fill: #5f5e5a; stroke: #5f5e5a; stroke-width: 1.1; stroke-linecap: round"/>
+   </g>
+   <g id="patch_14">
+    <path d="M 432 73.44 
+Q 450 86.04 466.992478 97.934735 
+" clip-path="url(#p314903be96)" style="fill: none; stroke: #5f5e5a; stroke-width: 1.1; stroke-linecap: round"/>
+    <path d="M 464.649475 93.60919 
+L 466.992478 97.934735 
+L 462.12624 97.21381 
+z
+" clip-path="url(#p314903be96)" style="fill: #5f5e5a; stroke: #5f5e5a; stroke-width: 1.1; stroke-linecap: round"/>
+   </g>
+   <g id="line2d_1">
+    <path d="M 50.4 57.6 
+L 532.8 57.6 
+" clip-path="url(#p314903be96)" style="fill: none; stroke: #b4b2a9; stroke-width: 0.8; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_2">
+    <path d="M 50.4 115.2 
+L 532.8 115.2 
+" clip-path="url(#p314903be96)" style="fill: none; stroke: #b4b2a9; stroke-width: 0.8; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_3">
+    <path d="M 57.6 151.2 
+L 327.6 151.2 
+" clip-path="url(#p314903be96)" style="fill: none; stroke: #534ab7; stroke-width: 0.8; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_4">
+    <path d="M 345.6 151.2 
+L 529.2 151.2 
+" clip-path="url(#p314903be96)" style="fill: none; stroke: #0f6e56; stroke-width: 0.8; stroke-linecap: square"/>
+   </g>
+   <g id="text_1">
+    <text style="font-weight: 700; font-size: 12px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #2c2c2a" x="14.4" y="17.664375" transform="rotate(-0 14.4 17.664375)">Command sequence: one control step, then the training pause</text>
+   </g>
+   <g id="text_2">
+    <text style="font-weight: 700; font-size: 11px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #2c2c2a" x="14.4" y="60.635312" transform="rotate(-0 14.4 60.635312)">Host</text>
+   </g>
+   <g id="text_3">
+    <text style="font-weight: 700; font-size: 11px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #2c2c2a" x="14.4" y="118.235312" transform="rotate(-0 14.4 118.235312)">Chip</text>
+   </g>
+   <g id="text_4">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #3c3489" x="79.2" y="117.683437" transform="rotate(-0 79.2 117.683437)">OBS</text>
+   </g>
+   <g id="text_5">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #3c3489" x="158.4" y="117.683437" transform="rotate(-0 158.4 117.683437)">PLAN ≈ 8 ms</text>
+   </g>
+   <g id="text_6">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #633806" x="248.4" y="60.083438" transform="rotate(-0 248.4 60.083438)">motors</text>
+   </g>
+   <g id="text_7">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #3c3489" x="307.8" y="117.683437" transform="rotate(-0 307.8 117.683437)">COMMIT</text>
+   </g>
+   <g id="text_8">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #5f5e5a" x="79.2" y="77.8075" transform="rotate(-0 79.2 77.8075)">o</text>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #5f5e5a" x="216" y="87.1675" transform="rotate(-0 216 87.1675)">a</text>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #5f5e5a" x="192.24" y="162.0475" transform="rotate(-0 192.24 162.0475)">one control step, 50 ms (20 Hz) · repeat 250 ×</text>
+   </g>
+   <g id="text_11">
+    <text style="font-weight: 700; font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #633806" x="370.8" y="59.8075" transform="rotate(-0 370.8 59.8075)">LOAD 0</text>
+   </g>
+   <g id="text_12">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #085041" x="430.2" y="117.683437" transform="rotate(-0 430.2 117.683437)">TRAIN 0</text>
+   </g>
+   <g id="text_13">
+    <text style="font-weight: 700; font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #633806" x="432" y="59.8075" transform="rotate(-0 432 59.8075)">LOAD 1</text>
+   </g>
+   <g id="text_14">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #085041" x="495" y="117.683437" transform="rotate(-0 495 117.683437)">TRAIN 1</text>
+   </g>
+   <g id="text_15">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #5f5e5a" x="437.04" y="162.0475" transform="rotate(-0 437.04 162.0475)">training pause · 125 updates ≈ 1.8 s</text>
+   </g>
+   <g id="text_16">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #5f5e5a" x="273.6" y="193.158281" transform="rotate(-0 273.6 193.158281)">LOAD_BATCH into the free slot is the one command accepted while the chip is busy,</text>
+   </g>
+   <g id="text_17">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #5f5e5a" x="273.6" y="206.243437" transform="rotate(-0 273.6 206.243437)">so the next batch uploads while the current one trains.</text>
+   </g>
+   <g id="text_18">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #5f5e5a" x="273.6" y="225.225625" transform="rotate(-0 273.6 225.225625)">OBS = OBSERVE, LOAD = LOAD_BATCH</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p314903be96">
+   <rect x="0" y="0" width="547.2" height="237.6"/>
+  </clipPath>
+ </defs>
+</svg>

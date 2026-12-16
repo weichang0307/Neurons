@@ -1,0 +1,127 @@
+# WM-chip RTL: unit tests of the arithmetic primitives against golden-model vectors.
+#   make vectors   regenerate tables + vectors from neurons/hw (needs python3 with torch)
+#   make test      build and run every primitive testbench with Verilator
+#   make lint      Verilator lint of all RTL
+CONDA_BIN ?= $(HOME)/miniconda3/envs/rtl/bin
+VERILATOR ?= $(CONDA_BIN)/verilator
+PYTHON    ?= python3
+SRC   := src/wm_pkg.sv $(wildcard src/prim/*.sv) $(wildcard src/mx/*.sv) $(wildcard src/ew/*.sv) $(wildcard src/seq/*.sv) $(wildcard src/plan/*.sv) $(wildcard src/opt/*.sv) $(wildcard src/dma/*.sv) $(wildcard src/core/*.sv) $(wildcard src/top/*.sv)
+INC   := -Isrc -Isrc/include -Itb
+TESTS := bitlen rshift_round srshift shift requant align tanh exp_q log16_sqrt hash32 arx32 isqrt div
+VEC   := $(CURDIR)/build/vec
+VFLAGS := --binary --timing -j 0 -MAKEFLAGS "CXX=g++ LINK=g++ AR=ar" -Wno-fatal -Wall -Wno-DECLFILENAME -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM \
+          $(INC) +define+VEC=\"$(VEC)\"
+
+.PHONY: all test vectors lint clean run_mx run_core run_cmd run_seq run_opt run_trn run_ie run_sys run_a2 run_a2_smoke
+all: test
+
+src/include/wm_tables.svh: scripts/gen_tables.py
+	$(PYTHON) scripts/gen_tables.py
+
+vectors: src/include/wm_tables.svh
+	$(PYTHON) scripts/gen_prim_vectors.py
+	$(PYTHON) scripts/gen_mx_vectors.py
+	$(PYTHON) scripts/gen_core_prog.py
+	$(PYTHON) scripts/gen_cmd_vectors.py
+	$(PYTHON) scripts/gen_seq_loop.py
+	$(PYTHON) scripts/gen_opt_vectors.py
+	$(PYTHON) scripts/gen_train_vectors.py
+	$(PYTHON) scripts/gen_ie_vectors.py
+	$(PYTHON) scripts/gen_sys_vectors.py
+
+$(VEC)/bitlen.hex:
+	$(PYTHON) scripts/gen_prim_vectors.py
+
+build/tb_%/Vtb_%: tb/prim/tb_%.sv $(SRC) src/include/wm_tables.svh tb/tb_util.svh
+	$(VERILATOR) $(VFLAGS) --top-module tb_$* -Mdir build/tb_$* $(SRC) $< > build/tb_$*.log 2>&1 || (cat build/tb_$*.log; false)
+
+run_%: build/tb_%/Vtb_% $(VEC)/bitlen.hex
+	@./build/tb_$*/Vtb_$* | grep -E "PASS|FAIL|MISMATCH|FATAL|Error"
+
+# phases 2-3: core programs (matrix engine layers; assimilate + evolve + GRU backward step)
+build/tb_prog/Vtb_prog: tb/core/tb_prog.sv $(SRC) src/include/wm_tables.svh tb/tb_util.svh
+	$(VERILATOR) $(VFLAGS) --top-module tb_prog -Mdir build/tb_prog $(SRC) $< > build/tb_prog.log 2>&1 || (cat build/tb_prog.log; false)
+
+$(VEC)/mx_layers.hex: scripts/gen_mx_vectors.py
+	$(PYTHON) scripts/gen_mx_vectors.py
+
+$(VEC)/core_step.hex: scripts/gen_core_prog.py scripts/wmasm.py
+	$(PYTHON) scripts/gen_core_prog.py
+
+build/tb_cmd/Vtb_cmd: tb/core/tb_cmd.sv $(SRC) src/include/wm_tables.svh tb/tb_util.svh
+	$(VERILATOR) $(VFLAGS) --top-module tb_cmd -Mdir build/tb_cmd $(SRC) $< > build/tb_cmd.log 2>&1 || (cat build/tb_cmd.log; false)
+
+$(VEC)/cmd_seq.hex: scripts/gen_cmd_vectors.py scripts/wmasm.py scripts/wmchip.py scripts/train_offsets.json
+	$(PYTHON) scripts/gen_cmd_vectors.py
+
+$(VEC)/opt_seq.hex: scripts/gen_opt_vectors.py scripts/trainer_state.py scripts/wmasm.py src/opt/wm_opt.sv
+	$(PYTHON) scripts/gen_opt_vectors.py
+
+run_opt: build/tb_cmd/Vtb_cmd $(VEC)/opt_seq.hex
+	@./build/tb_cmd/Vtb_cmd +prog=opt_seq | grep -E "PASS|FAIL|MISMATCH|FATAL|command|error"
+
+# phase 6: full TRAIN (golden commands 10 and 11); trn_fwd / trn_bwd / trn_v stop after that phase (debug)
+$(VEC)/trn_seq.hex: scripts/gen_train_vectors.py scripts/trainer_state.py scripts/wmasm.py scripts/wmchip.py
+	$(PYTHON) scripts/gen_train_vectors.py
+
+$(VEC)/trn_%.hex: scripts/gen_train_vectors.py scripts/trainer_state.py scripts/wmasm.py scripts/wmchip.py
+	$(PYTHON) scripts/gen_train_vectors.py $*
+
+run_trn: build/tb_cmd/Vtb_cmd $(VEC)/trn_seq.hex
+	@./build/tb_cmd/Vtb_cmd +prog=trn_seq | grep -E "PASS|FAIL|MISMATCH|FATAL|command|error"
+
+run_trn_%: build/tb_cmd/Vtb_cmd $(VEC)/trn_%.hex
+	@./build/tb_cmd/Vtb_cmd +prog=trn_$* | grep -E "PASS|FAIL|MISMATCH|FATAL|command|error"
+
+run_cmd: build/tb_cmd/Vtb_cmd $(VEC)/cmd_seq.hex
+	@./build/tb_cmd/Vtb_cmd +prog=cmd_seq | grep -E "PASS|FAIL|MISMATCH|FATAL|command|error"
+
+$(VEC)/seq_loop.hex: scripts/gen_seq_loop.py scripts/wmasm.py
+	$(PYTHON) scripts/gen_seq_loop.py
+
+run_seq: build/tb_cmd/Vtb_cmd $(VEC)/seq_loop.hex
+	@./build/tb_cmd/Vtb_cmd +prog=seq_loop | grep -E "PASS|FAIL|MISMATCH|FATAL|error"
+
+run_mx: build/tb_prog/Vtb_prog $(VEC)/mx_layers.hex
+	@./build/tb_prog/Vtb_prog +prog=mx_layers | grep -E "PASS|FAIL|MISMATCH|FATAL|operations"
+
+run_core: build/tb_prog/Vtb_prog $(VEC)/core_step.hex
+	@./build/tb_prog/Vtb_prog +prog=core_step | grep -E "PASS|FAIL|MISMATCH|FATAL|operations"
+
+# phase 7: IMAGINE / ENCODE (golden commands 14, 15) on the core; the whole chip through AXI (tb_top)
+$(VEC)/ie_seq.hex: scripts/gen_ie_vectors.py scripts/wmasm.py scripts/wmchip.py scripts/train_offsets.json
+	$(PYTHON) scripts/gen_ie_vectors.py
+
+run_ie: build/tb_cmd/Vtb_cmd $(VEC)/ie_seq.hex
+	@./build/tb_cmd/Vtb_cmd +prog=ie_seq | grep -E "PASS|FAIL|MISMATCH|FATAL|command|error"
+
+build/tb_top/Vtb_top: tb/top/tb_top.sv $(SRC) src/include/wm_tables.svh src/include/wm_cfg.svh tb/tb_util.svh
+	$(VERILATOR) $(VFLAGS) --top-module tb_top -Mdir build/tb_top $(SRC) $< > build/tb_top.log 2>&1 || (cat build/tb_top.log; false)
+
+$(VEC)/sys_seq.hex: scripts/gen_sys_vectors.py scripts/wmhost.py scripts/wmcfg.py scripts/wmasm.py scripts/wmchip.py scripts/train_offsets.json
+	$(PYTHON) scripts/gen_sys_vectors.py
+
+run_sys: build/tb_top/Vtb_top $(VEC)/sys_seq.hex
+	@./build/tb_top/Vtb_top +prog=sys_seq | grep -E "PASS|FAIL|MISMATCH|FATAL|case|cycles"
+
+# phase 8, acceptance A2: 250-step episode + 125 TRAIN updates vs the golden model, through AXI (~2.5 h of
+# simulation; needs dm_control). run_a2_smoke: 3 steps + 2 updates (~3 min).
+$(VEC)/a2_seq.hex: scripts/gen_a2_vectors.py scripts/wmhost.py scripts/wmasm.py scripts/wmchip.py scripts/train_offsets.json
+	$(PYTHON) scripts/gen_a2_vectors.py
+
+$(VEC)/a2_smoke.hex: scripts/gen_a2_vectors.py scripts/wmhost.py
+	$(PYTHON) scripts/gen_a2_vectors.py --steps 3 --updates 2 --full-every 1 --tag a2_smoke
+
+run_a2: build/tb_top/Vtb_top $(VEC)/a2_seq.hex
+	@./build/tb_top/Vtb_top +prog=a2_seq | grep -E "PASS|FAIL|MISMATCH|FATAL|cycles \("
+
+run_a2_smoke: build/tb_top/Vtb_top $(VEC)/a2_smoke.hex
+	@./build/tb_top/Vtb_top +prog=a2_smoke | grep -E "PASS|FAIL|MISMATCH|FATAL|cycles \("
+
+test: $(TESTS:%=run_%) run_mx run_core run_cmd run_seq run_opt run_trn run_ie run_sys
+
+lint:
+	$(VERILATOR) --lint-only -Wall -Wno-DECLFILENAME $(INC) $(SRC)
+
+clean:
+	rm -rf build
