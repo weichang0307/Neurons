@@ -1,4 +1,4 @@
-"""Host-interface stress test of wm_top through AXI4-Lite only (tb/top/tb_top.sv, +prog=if_stress).
+"""Host-interface stress test of wm_top through AXI4-Lite only (tb/top/tb_top.v, +prog=if_stress).
 
 Targets the interface paths the coverage run left open (README "Coverage"). No golden model is needed: data
 checks are LOAD / READ round trips of synthetic tensors, everything else is STATUS / register behaviour.

@@ -25,3 +25,8 @@ rtl/build/
 
 # Local Claude settings
 .claude/settings.local.json
+
+# packaged copy for the school host (VCS, Verilog-2005)
+Neurons_FullChip/
+
+rtl_2

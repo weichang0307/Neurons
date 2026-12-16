@@ -12,7 +12,7 @@ Script format (rtl/build/vec/mx_layers.hex), hex fields:
   4  lane addr exp               exponent of the vector starting at addr
   5  addr exp e0..e15            gradient-buffer block
   6  k0..k5                      stream-3 round keys
-  1  <19 descriptor fields>      run one matrix operation (wm_pkg::mx_desc_t order)
+  1  <19 descriptor fields>      run one matrix operation (mx_desc_t in wm_pkg.v order)
   7  lane addr e0..e15           check lane memory word
   8  lane addr exp               check exponent
   9  addr exp e0..e15            check gradient-buffer block

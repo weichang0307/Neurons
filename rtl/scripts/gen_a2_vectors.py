@@ -1,5 +1,5 @@
 """Acceptance test A2 (spec 12): a 250-step episode and 125 TRAIN updates, the chip bit-exact against the golden
-model, everything through the AXI host interface (tb/top/tb_top.sv, +prog=a2_seq).
+model, everything through the AXI host interface (tb/top/tb_top.v, +prog=a2_seq).
 
 The host side follows scripts/hw_golden_train.py (walker stand, seed 0): 5 random seed episodes fill the replay
 buffer and give the observation normalizer; the chip starts from the INT16 initial weights; one acting episode with

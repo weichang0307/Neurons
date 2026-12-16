@@ -1,4 +1,4 @@
-"""Phase-7 system test of wm_top through the AXI4-Lite host interface only (tb/top/tb_top.sv).
+"""Phase-7 system test of wm_top through the AXI4-Lite host interface only (tb/top/tb_top.v).
 
   boot       ID / CFG_INFO, NOT_READY before microcode, LOAD 0x60 (microcode image), CONFIG writes, INIT and its
              reset state read back (READ 0x21, 0x22, 0x23, 0x50, 0x51), LOAD of every tensor (0x00-0x1B) and the

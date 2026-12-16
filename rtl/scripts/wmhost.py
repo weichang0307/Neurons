@@ -143,7 +143,7 @@ def batch_words(obs, act_q14, rew_q16):
     return pack_batch(om, oe, a, r)
 
 
-# ================================================================ AXI script (tb/top/tb_top.sv)
+# ================================================================ AXI script (tb/top/tb_top.v)
 A_ID, A_INFO, A_CTRL, A_STAT, A_CMD, A_IEN, A_IST, A_FIL, A_FOL = 0x0, 0x4, 0x8, 0xC, 0x10, 0x14, 0x18, 0x1C, 0x20
 E_OK, E_OPC, E_LEN, E_BUSY, E_TGT, E_NRDY, E_ABRT = range(7)
 

@@ -1,8 +1,8 @@
 """Minimal program builder for the WM-chip core (phase 3; the seed of the phase-4 microcode assembler).
 
 Allocates tensors in the weight memory and gradient buffer, vectors in lane memory (word addresses + exponent
-slots), and emits a test script for tb/core/tb_prog.sv: memory loads, matrix (op 1) and elementwise (op 11)
-operations, and checks against golden values. Field encodings follow wm_pkg::mx_desc_t / ew_desc_t.
+slots), and emits a test script for tb/core/tb_prog.v: memory loads, matrix (op 1) and elementwise (op 11)
+operations, and checks against golden values. Field encodings follow mx_desc_t in wm_pkg.v / ew_desc_t.
 """
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ UOP = {"NOP": 0, "END": 1, "MX": 2, "EW": 3, "LOOP": 4, "ENDLOOP": 5, "RNGADV": 
        "OPT": 10, "IDXADD": 11, "DMA": 12, "SETM": 13, "SYS": 14}
 OPT_BITS = 95
 DMA_BITS = 110
-ENTRY_WORDS = 16 + 2 * 128          # opcode entries, then LOAD / READ target entries (wm_pkg::ENTRY_WORDS)
+ENTRY_WORDS = 16 + 2 * 128          # opcode entries, then LOAD / READ target entries (ENTRY_WORDS in wm_pkg.v)
 PL_OPS = {"INIT": 0, "ITER": 1, "SAMPLE": 2, "RET": 3, "VAL": 4, "REFIT": 5, "PICK": 6, "ZSTAT": 7, "ZISD": 8,
           "MSAVE": 9, "MLOAD": 10}
 DK = {"VEC": 0, "EXP": 1, "Q32": 2, "TEN": 3, "REG": 4, "AHD": 5, "ADM": 6}

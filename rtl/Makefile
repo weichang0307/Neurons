@@ -5,20 +5,20 @@
 CONDA_BIN ?= $(HOME)/miniconda3/envs/rtl/bin
 VERILATOR ?= $(CONDA_BIN)/verilator
 PYTHON    ?= python3
-SRC   := src/wm_pkg.sv $(wildcard src/prim/*.sv) $(wildcard src/mx/*.sv) $(wildcard src/ew/*.sv) $(wildcard src/seq/*.sv) $(wildcard src/plan/*.sv) $(wildcard src/opt/*.sv) $(wildcard src/dma/*.sv) $(wildcard src/core/*.sv) $(wildcard src/top/*.sv)
+SRC   := src/wm_pkg.v $(wildcard src/mem/*.v) $(wildcard src/prim/*.v) $(wildcard src/mx/*.v) $(wildcard src/ew/*.v) $(wildcard src/seq/*.v) $(wildcard src/plan/*.v) $(wildcard src/opt/*.v) $(wildcard src/dma/*.v) $(wildcard src/core/*.v) $(wildcard src/top/*.v)
 INC   := -Isrc -Isrc/include -Itb
 TESTS := bitlen rshift_round srshift shift requant align tanh exp_q log16_sqrt hash32 arx32 isqrt div
 VEC   := $(CURDIR)/build/vec
-VFLAGS := --binary --timing -j 0 -MAKEFLAGS "CXX=g++ LINK=g++ AR=ar" -Wno-fatal -Wall -Wno-DECLFILENAME -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM \
+VFLAGS := --binary --timing --language 1364-2005 -Wno-WIDTH -Wno-TIMESCALEMOD -j 0 -MAKEFLAGS "CXX=g++ LINK=g++ AR=ar" -Wno-fatal -Wall -Wno-DECLFILENAME -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM \
           $(INC) +define+VEC=\"$(VEC)\"
 
-.PHONY: all test vectors lint clean run_mx run_core run_cmd run_seq run_opt run_trn run_ie run_sys run_a2 run_a2_smoke run_if
+.PHONY: all test vectors lint clean run_mx run_core run_cmd run_seq run_opt run_trn run_ie run_sys run_a2 run_a2_smoke run_if run_sram
 all: test
 
-src/include/wm_tables.svh: scripts/gen_tables.py
+src/include/wm_tables.v: scripts/gen_tables.py
 	$(PYTHON) scripts/gen_tables.py
 
-vectors: src/include/wm_tables.svh
+vectors: src/include/wm_tables.v
 	$(PYTHON) scripts/gen_prim_vectors.py
 	$(PYTHON) scripts/gen_mx_vectors.py
 	$(PYTHON) scripts/gen_core_prog.py
@@ -32,14 +32,14 @@ vectors: src/include/wm_tables.svh
 $(VEC)/bitlen.hex:
 	$(PYTHON) scripts/gen_prim_vectors.py
 
-build/tb_%/Vtb_%: tb/prim/tb_%.sv $(SRC) src/include/wm_tables.svh tb/tb_util.svh
+build/tb_%/Vtb_%: tb/prim/tb_%.v $(SRC) src/include/wm_tables.v tb/tb_util.v
 	$(VERILATOR) $(VFLAGS) --top-module tb_$* -Mdir build/tb_$* $(SRC) $< > build/tb_$*.log 2>&1 || (cat build/tb_$*.log; false)
 
 run_%: build/tb_%/Vtb_% $(VEC)/bitlen.hex
 	@./build/tb_$*/Vtb_$* | grep -E "PASS|FAIL|MISMATCH|FATAL|Error"
 
 # phases 2-3: core programs (matrix engine layers; assimilate + evolve + GRU backward step)
-build/tb_prog/Vtb_prog: tb/core/tb_prog.sv $(SRC) src/include/wm_tables.svh tb/tb_util.svh
+build/tb_prog/Vtb_prog: tb/core/tb_prog.v $(SRC) src/include/wm_tables.v tb/tb_util.v
 	$(VERILATOR) $(VFLAGS) --top-module tb_prog -Mdir build/tb_prog $(SRC) $< > build/tb_prog.log 2>&1 || (cat build/tb_prog.log; false)
 
 $(VEC)/mx_layers.hex: scripts/gen_mx_vectors.py
@@ -48,13 +48,13 @@ $(VEC)/mx_layers.hex: scripts/gen_mx_vectors.py
 $(VEC)/core_step.hex: scripts/gen_core_prog.py scripts/wmasm.py
 	$(PYTHON) scripts/gen_core_prog.py
 
-build/tb_cmd/Vtb_cmd: tb/core/tb_cmd.sv $(SRC) src/include/wm_tables.svh tb/tb_util.svh
+build/tb_cmd/Vtb_cmd: tb/core/tb_cmd.v $(SRC) src/include/wm_tables.v tb/tb_util.v
 	$(VERILATOR) $(VFLAGS) --top-module tb_cmd -Mdir build/tb_cmd $(SRC) $< > build/tb_cmd.log 2>&1 || (cat build/tb_cmd.log; false)
 
 $(VEC)/cmd_seq.hex: scripts/gen_cmd_vectors.py scripts/wmasm.py scripts/wmchip.py scripts/train_offsets.json
 	$(PYTHON) scripts/gen_cmd_vectors.py
 
-$(VEC)/opt_seq.hex: scripts/gen_opt_vectors.py scripts/trainer_state.py scripts/wmasm.py src/opt/wm_opt.sv
+$(VEC)/opt_seq.hex: scripts/gen_opt_vectors.py scripts/trainer_state.py scripts/wmasm.py src/opt/wm_opt.v
 	$(PYTHON) scripts/gen_opt_vectors.py
 
 run_opt: build/tb_cmd/Vtb_cmd $(VEC)/opt_seq.hex
@@ -95,7 +95,7 @@ $(VEC)/ie_seq.hex: scripts/gen_ie_vectors.py scripts/wmasm.py scripts/wmchip.py 
 run_ie: build/tb_cmd/Vtb_cmd $(VEC)/ie_seq.hex
 	@./build/tb_cmd/Vtb_cmd +prog=ie_seq | grep -E "PASS|FAIL|MISMATCH|FATAL|command|error"
 
-build/tb_top/Vtb_top: tb/top/tb_top.sv $(SRC) src/include/wm_tables.svh src/include/wm_cfg.svh tb/tb_util.svh
+build/tb_top/Vtb_top: tb/top/tb_top.v $(SRC) src/include/wm_tables.v src/include/wm_cfg.v tb/tb_util.v
 	$(VERILATOR) $(VFLAGS) --top-module tb_top -Mdir build/tb_top $(SRC) $< > build/tb_top.log 2>&1 || (cat build/tb_top.log; false)
 
 $(VEC)/sys_seq.hex: scripts/gen_sys_vectors.py scripts/wmhost.py scripts/wmcfg.py scripts/wmasm.py scripts/wmchip.py scripts/train_offsets.json
@@ -119,6 +119,15 @@ $(VEC)/if_stress.hex: scripts/gen_if_vectors.py scripts/wmhost.py scripts/wmcfg.
 run_if: build/tb_top/Vtb_top $(VEC)/if_stress.hex
 	@./build/tb_top/Vtb_top +prog=if_stress | grep -E "PASS|FAIL|MISMATCH|FATAL|cycles \("
 
+# the synthesis structure: memories as SRAM macros (WM_SRAM_MACRO, behavioral SRAM_* models), checked with the
+# AXI-only chip tests (the other testbenches poke the behavioral arrays directly)
+build/tb_top_sram/Vtb_top: tb/top/tb_top.v syn/sram_models.v $(SRC) src/include/wm_tables.v src/include/wm_cfg.v tb/tb_util.v
+	@mkdir -p build
+	$(VERILATOR) $(VFLAGS) +define+WM_SRAM_MACRO --top-module tb_top -Mdir build/tb_top_sram syn/sram_models.v $(SRC) $< > build/tb_top_sram.log 2>&1 || (tail -40 build/tb_top_sram.log; false)
+
+run_sram: build/tb_top_sram/Vtb_top $(VEC)/sys_seq.hex $(VEC)/a2_smoke.hex $(VEC)/if_stress.hex
+	@for p in sys_seq a2_smoke if_stress; do ./build/tb_top_sram/Vtb_top +prog=$$p | grep -E "PASS|FAIL|MISMATCH|FATAL|Error|cycles \("; done
+
 run_a2: build/tb_top/Vtb_top $(VEC)/a2_seq.hex
 	@./build/tb_top/Vtb_top +prog=a2_seq | grep -E "PASS|FAIL|MISMATCH|FATAL|cycles \("
 
@@ -128,7 +137,7 @@ run_a2_smoke: build/tb_top/Vtb_top $(VEC)/a2_smoke.hex
 test: $(TESTS:%=run_%) run_mx run_core run_cmd run_seq run_opt run_trn run_ie run_sys run_if
 
 lint:
-	$(VERILATOR) --lint-only -Wall -Wno-DECLFILENAME $(INC) $(SRC)
+	$(VERILATOR) --lint-only --language 1364-2005 -Wno-WIDTH -Wall -Wno-DECLFILENAME $(INC) $(SRC)
 
 clean:
 	rm -rf build
@@ -145,10 +154,10 @@ COV_TOP  := top.sys_seq top.a2_smoke top.if_stress
 COV_RUNS := $(COV_PRIM) $(COV_PROG) $(COV_CMD) $(COV_TOP)
 
 define COV_TB
-build/cov/tb_$(1)/Vtb_$(1): $(SRC) src/include/wm_tables.svh src/include/wm_cfg.svh tb/tb_util.svh
+build/cov/tb_$(1)/Vtb_$(1): $(SRC) src/include/wm_tables.v src/include/wm_cfg.v tb/tb_util.v
 	@mkdir -p build/cov
 	$(VERILATOR) $(VFLAGS) $(COVFLAGS) --top-module tb_$(1) -Mdir build/cov/tb_$(1) $(SRC) \
-	  $(firstword $(wildcard tb/prim/tb_$(1).sv tb/core/tb_$(1).sv tb/top/tb_$(1).sv)) > build/cov/tb_$(1).log 2>&1 \
+	  $(firstword $(wildcard tb/prim/tb_$(1).v tb/core/tb_$(1).v tb/top/tb_$(1).v)) > build/cov/tb_$(1).log 2>&1 \
 	  || (tail -30 build/cov/tb_$(1).log; false)
 endef
 $(foreach t,$(TESTS) prog cmd top,$(eval $(call COV_TB,$(t))))

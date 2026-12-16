@@ -72,11 +72,11 @@ for case, (stem, b0) in enumerate((("10_TRAIN_fresh", 8), ("11_TRAIN", 13))):
         uc.end()
         img = uc.image()
         pg.load_ucode(img)
-        rtl = pathlib.Path(__file__).resolve().parents[1] / "src/opt/wm_opt.sv"
+        rtl = pathlib.Path(__file__).resolve().parents[1] / "src/opt/wm_opt.v"
         src = rtl.read_text()
         for nm, v in (("B1_16", tr.B1_16), ("B2_24", tr.B2_24), ("B1_32", tr.B1_32), ("B2_32", tr.B2_32),
                       ("TAU", tr.tau_q16)):
-            assert f"{nm} = {v}" in src or f"{nm} = 32'd{v}" in src, f"wm_opt.sv constant {nm} != {v}"
+            assert f"{nm} = {v}" in src or f"{nm} = 32'd{v}" in src, f"wm_opt.v constant {nm} != {v}"
         fr = Fraction(tr.lr)
         lr_e = -int(math.log2(fr.denominator))
         assert fr.denominator == 1 << -lr_e and fr.numerator < (1 << 53)
