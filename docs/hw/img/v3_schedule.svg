@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="691.2pt" height="180pt" viewBox="0 0 691.2 180" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-19T22:03:37.758845</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 180 
+L 691.2 180 
+L 691.2 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 93.6 28.8 
+L 96.12 28.8 
+L 96.12 57.6 
+L 93.6 57.6 
+z
+" clip-path="url(#ped482b73d4)" style="fill: #faeeda; stroke: #854f0b; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 96.12 28.8 
+L 290.664 28.8 
+L 290.664 57.6 
+L 96.12 57.6 
+z
+" clip-path="url(#ped482b73d4)" style="fill: #eeedfe; stroke: #534ab7; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 290.664 28.8 
+L 307.8 28.8 
+L 307.8 57.6 
+L 290.664 57.6 
+z
+" clip-path="url(#ped482b73d4)" style="fill: #e1f5ee; stroke: #0f6e56; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 307.8 28.8 
+L 547.2 28.8 
+L 547.2 57.6 
+L 307.8 57.6 
+z
+" clip-path="url(#ped482b73d4)" style="fill: url(#ha4409cf8bd); stroke: #b4b2a9; stroke-width: 0.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 93.6 79.2 
+L 96.12 79.2 
+L 96.12 108 
+L 93.6 108 
+z
+" clip-path="url(#ped482b73d4)" style="fill: #faeeda; stroke: #854f0b; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 96.12 79.2 
+L 300.744 79.2 
+L 300.744 108 
+L 96.12 108 
+z
+" clip-path="url(#ped482b73d4)" style="fill: #faece7; stroke: #993c1d; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 300.744 79.2 
+L 317.88 79.2 
+L 317.88 108 
+L 300.744 108 
+z
+" clip-path="url(#ped482b73d4)" style="fill: #e1f5ee; stroke: #0f6e56; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 317.88 79.2 
+L 547.2 79.2 
+L 547.2 108 
+L 317.88 108 
+z
+" clip-path="url(#ped482b73d4)" style="fill: url(#ha4409cf8bd); stroke: #b4b2a9; stroke-width: 0.8; stroke-linejoin: miter"/>
+   </g>
+   <g id="line2d_1">
+    <path d="M 547.2 21.6 
+L 547.2 126 
+" clip-path="url(#ped482b73d4)" style="fill: none; stroke-dasharray: 3.7,1.6; stroke-dashoffset: 0; stroke: #993c1d"/>
+   </g>
+   <g id="line2d_2">
+    <path d="M 597.6 21.6 
+L 597.6 126 
+" clip-path="url(#ped482b73d4)" style="fill: none; stroke-dasharray: 3.7,1.6; stroke-dashoffset: 0; stroke: #5f5e5a"/>
+   </g>
+   <g id="text_1">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #5f5e5a" x="14.4" y="45.797656" transform="rotate(-0 14.4 45.797656)">step t</text>
+   </g>
+   <g id="text_2">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #3c3489" x="193.392" y="45.537891" transform="rotate(-0 193.392 45.537891)">TRAIN_A  19.3 ms</text>
+   </g>
+   <g id="text_3">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #5f5e5a" x="427.5" y="45.538242" transform="rotate(-0 427.5 45.538242)">idle / slack</text>
+   </g>
+   <g id="text_4">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #5f5e5a" x="14.4" y="96.197656" transform="rotate(-0 14.4 96.197656)">step t+1</text>
+   </g>
+   <g id="text_5">
+    <text style="font-weight: 700; font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #712b13" x="198.432" y="95.937891" transform="rotate(-0 198.432 95.937891)">TRAIN_B  20.3 ms</text>
+   </g>
+   <g id="text_6">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #5f5e5a" x="432.54" y="95.938242" transform="rotate(-0 432.54 95.938242)">idle / slack</text>
+   </g>
+   <g id="text_7">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #993c1d" x="547.2" y="137.698242" transform="rotate(-0 547.2 137.698242)">45 ms budget </text>
+   </g>
+   <g id="text_8">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #5f5e5a" x="597.6" y="137.697891" transform="rotate(-0 597.6 137.697891)"> 50 ms step</text>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #5f5e5a" x="92.16" y="17.918438" transform="rotate(-0 92.16 17.918438)">INFER (0.25 ms, amber) runs first; REFRESH (1.7 ms, teal) runs after TRAIN.</text>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #5f5e5a" x="324" y="157.138242" transform="rotate(-0 324 157.138242)">Bars: busy time at 100% MAC utilization with 16 MACs; the worst step fits the 45 ms budget at 47% utilization.</text>
+   </g>
+   <g id="text_11">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #5f5e5a" x="324" y="171.538242" transform="rotate(-0 324 171.538242)">Weights change only at the end of TRAIN_B.</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="ped482b73d4">
+   <rect x="0" y="0" width="691.2" height="180"/>
+  </clipPath>
+ </defs>
+ <defs>
+  <pattern id="ha4409cf8bd" patternUnits="userSpaceOnUse" x="0" y="0" width="72" height="72">
+   <rect x="0" y="0" width="73" height="73" fill="#ffffff"/>
+   <path d="M -36 36 
+L 36 -36 
+M -30 42 
+L 42 -30 
+M -24 48 
+L 48 -24 
+M -18 54 
+L 54 -18 
+M -12 60 
+L 60 -12 
+M -6 66 
+L 66 -6 
+M 0 72 
+L 72 0 
+M 6 78 
+L 78 6 
+M 12 84 
+L 84 12 
+M 18 90 
+L 90 18 
+M 24 96 
+L 96 24 
+M 30 102 
+L 102 30 
+M 36 108 
+L 108 36 
+" style="fill: #b4b2a9; stroke: #b4b2a9; stroke-width: 1.0; stroke-linecap: butt; stroke-linejoin: miter"/>
+  </pattern>
+ </defs>
+</svg>

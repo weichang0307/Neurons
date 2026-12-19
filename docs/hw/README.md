@@ -1,5 +1,8 @@
 # WM-chip v2: hardware overview
 
+> **Superseded for new work (2026-12-17):** the v3 chip (world-model inference + training only, shared dual-port
+> SRAM, no planner) is specified in [wm_chip_v3_spec.md](wm_chip_v3_spec.md). This page describes v2.
+
 Start here. This page organizes the whole hardware design and points to the detailed documents.
 State as of 2026-12-10: the algorithm is frozen, and the architecture and IO are drafted. RTL has not started.
 

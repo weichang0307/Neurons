@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WM-chip v3: specification</title>
+<meta name="claude:search" content="Hardware specification for a world-model co-processor chip: GRU world model inference, on-chip training with BPTT and AdamW, replay refresh, shared dual-port SRAM, AXI4-Lite registers, number formats, memory layout and verification plan, with block diagrams.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121314);--ink:light-dark(#16181b,#e8e9eb);
+--mute:light-dark(#5b6068,#a3a8b0);--rule:light-dark(#dfe1e4,#2c2f33);--acc:#ff4f00;--code:light-dark(#f4f5f6,#1c1e21)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Geist,Inter,system-ui,sans-serif;overflow-x:clip}
+header{border-bottom:3px solid var(--acc);padding:40px 20px 24px}
+header div,main,nav div{max-width:1000px;margin:0 auto}
+header h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 8px;font-weight:600}
+header p{margin:0;color:var(--mute);font-size:18px}
+nav{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--rule);z-index:2}
+nav div{display:flex;gap:18px;overflow-x:auto;padding:10px 20px;font-size:14px;white-space:nowrap}
+nav a{color:var(--mute);text-decoration:none;flex:none}nav a:hover{color:var(--acc)}
+main{padding:8px 20px 80px}
+h2{font-size:28px;line-height:1.15;margin:56px 0 12px;padding-top:12px;border-top:1px solid var(--rule)}
+h3{font-size:19px;margin:32px 0 8px}
+a{color:light-dark(#c23c00,#ff7a3d)}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;font-size:14.5px;display:block;overflow-x:auto}
+th,td{border-bottom:1px solid var(--rule);padding:6px 10px;text-align:left;vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+code{font:13.5px/1.5 "Geist Mono",ui-monospace,monospace;background:var(--code);padding:1px 4px;border-radius:3px;overflow-wrap:anywhere}
+pre{background:var(--code);padding:14px 16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{display:block;max-width:100%;height:auto;margin:16px auto;background:#fff;border:1px solid var(--rule);border-radius:8px;padding:8px}
+html{scroll-padding-top:56px}hr{display:none}
+@media print{nav{display:none}hr{display:none}header{padding-top:0}h2{break-after:avoid}h3{break-after:avoid}img,table,pre{break-inside:avoid}
+body{font-size:11pt}table{display:table;font-size:9.5pt}a{color:inherit}}
+</style></head><body>
+<header><div><h1>WM-chip v3: specification</h1><p>World-model inference and training co-processor with shared dual-port SRAM, 40 nm, 200 MHz</p></div></header>
+<nav><div><a href="#1-decisions-all-user-decisions-2026-12-17">1. Decisions (all user decisions, 2026-12-17)</a><a href="#2-system">2. System</a><a href="#3-model">3. Model</a><a href="#4-algorithm">4. Algorithm</a><a href="#5-schedule-per-50-ms-control-step">5. Schedule (per 50 ms control step)</a><a href="#6-commands">6. Commands</a><a href="#7-memory">7. Memory</a><a href="#8-control-registers-axi4-lite-slave-32-bit-12-bit-address">8. Control registers (AXI4-Lite slave, 32-bit, 12-bit address)</a><a href="#9-number-formats-frozen-d11">9. Number formats (frozen, D11)</a><a href="#10-core-architecture-outline">10. Core architecture (outline)</a><a href="#11-validation-status-software">11. Validation status (software)</a><a href="#12-verification-plan">12. Verification plan</a><a href="#13-open-issues">13. Open issues</a></div></nav>
+<main><h1 id="wm-chip-v3-specification-draft-02-2026-12-18">WM-chip v3: specification (draft 0.2, 2026-12-18)</h1>
+<p>A world-model co-processor. It filters a latent state for a host-side agent (<code>INFER</code>), trains its own world
+model on chip (<code>TRAIN_A</code> + <code>TRAIN_B</code>), and re-encodes stored replay latents with the current weights
+(<code>REFRESH</code>). It has <strong>no memory macros of its own</strong>: all state lives in a dual-port SRAM shared with the host,
+and a small single-port <strong>lane memory</strong> outside the core holds scratch vectors during a command (D15).</p>
+<p>This document replaces the v2 design (<code>wm_chip_design_spec.md</code>, RTL at commit <code>1df13d9</code>) for new work.
+v2 had an on-chip MPPI planner, a V head, ~1.9 MB of on-chip SRAM, FIFOs and microcode. v3 drops all of these.</p>
+<p><strong>Status.</strong> All decisions are made (§1). The algorithm, the number formats and the memory layout are specified.
+The formats were validated in software with the MR.Q agent (§11). The bit-exact golden model (<code>golden_v3</code>, §12)
+and the RTL have not been written yet. Where this document and <code>golden_v3</code> disagree on a bit-level detail
+(rounding order, random-draw order), <code>golden_v3</code> will be normative once it exists.</p>
+<p><strong>At a glance</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Function</td>
+<td>world-model filter (INFER), training (TRAIN_A + TRAIN_B), replay re-encoding (REFRESH)</td>
+</tr>
+<tr>
+<td>Model</td>
+<td>GRU-128 world model + assimilate update MLP + reward head, 180,240 parameters</td>
+</tr>
+<tr>
+<td>Compute</td>
+<td>16 INT16 MACs, 200 MHz; worst 50 ms control step ≈ 67.5M MACs (47% utilization)</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>no macros inside the core; 2.03 MB external dual-port SRAM shared with the host (64-bit port B) + 64 KB external single-port lane memory, core only (512-bit port L)</td>
+</tr>
+<tr>
+<td>Control</td>
+<td>AXI4-Lite registers, 4 commands, one <code>irq</code>; the host sequences everything</td>
+</tr>
+<tr>
+<td>Formats</td>
+<td>INT16 weights, 16/8-bit block floating point, INT8 + log8 AdamW state, PWL σ/tanh</td>
+</tr>
+<tr>
+<td>Validation</td>
+<td>MR.Q on walker-walk with chip formats: 376 (vs 394 fp32, 2 seeds, §11)</td>
+</tr>
+</tbody>
+</table>
+<p>Diagrams are generated by <a href="img/make_v3_diagrams.py"><code>img/make_v3_diagrams.py</code></a>.</p>
+<hr />
+<h2 id="1-decisions-all-user-decisions-2026-12-17">1. Decisions (all user decisions, 2026-12-17)</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D1</td>
+<td>The chip does <strong>world-model inference and world-model training only</strong>. It has no planner, no V head, no V target, no latent normalizer. The reward head is kept.</td>
+</tr>
+<tr>
+<td>D2</td>
+<td>The model is the <strong>flat GRU</strong> world model of v2 (act_proj, GRU 128, decoder, assimilate update MLP) plus the reward head. Neural-ODE dynamics were tried and dropped.</td>
+</tr>
+<tr>
+<td>D3</td>
+<td><code>INFER</code> is a <strong>per-step filter only</strong>: one assimilate + one evolve per call. No batched imagination rollouts.</td>
+</tr>
+<tr>
+<td>D4</td>
+<td>Training uses <strong>full BPTT over each window</strong> from a zero state (no carried state, no burn-in). Window <strong>L = 24</strong> (8 warm-up, 12 blind, 4 re-lock).</td>
+</tr>
+<tr>
+<td>D5</td>
+<td>Training is <strong>interleaved with acting</strong> (during the episode, on past-episode replay windows). Weights are <strong>live</strong>: no double buffering.</td>
+</tr>
+<tr>
+<td>D6</td>
+<td><strong>No preemption.</strong> The chip runs one command at a time to completion; the host sequences them. One update is split into <strong><code>TRAIN_A</code></strong> (forward + loss + backward δ pass) and <strong><code>TRAIN_B</code></strong> (gradient norm + clip + AdamW).</td>
+</tr>
+<tr>
+<td>D7</td>
+<td><strong><code>REFRESH</code></strong> re-filters stored replay episodes with the current weights: <strong>8 lanes × 4 steps per call</strong>, one call per control step (≈ one 250-step episode per 8 control steps). The host stages inputs and copies outputs; the chip never reads the replay buffer.</td>
+</tr>
+<tr>
+<td>D8</td>
+<td><strong>No on-chip SRAM.</strong> All chip state (~1.9 MB) is in a <strong>dual-port SRAM</strong> outside the core: port A = host, port B = core. (The core-private scratch lane memory is D15.)</td>
+</tr>
+<tr>
+<td>D9</td>
+<td>Core memory port B is <strong>64 bits wide</strong>, one access per cycle, fixed read latency (chosen over 128 bits to ease APR).</td>
+</tr>
+<tr>
+<td>D10</td>
+<td>The host writes <strong>normalized observations</strong>; the action scale (1/0.6) is folded into <code>W_a</code> by the host.</td>
+</tr>
+<tr>
+<td>D11</td>
+<td><strong>Number formats frozen</strong> as in §9 (validated with MR.Q + REFRESH, 2 seeds, 2026-12-18).</td>
+</tr>
+<tr>
+<td>D12</td>
+<td><strong>16 multipliers</strong> (16×16 bit, 40-bit accumulators; ≈47% utilization needed in the worst step). See the hardware design report.</td>
+</tr>
+<tr>
+<td>D13</td>
+<td>The <strong>host computes the AdamW step scalars</strong> (bias corrections folded into <code>ALPHA</code>, and <code>LRWD</code>) and writes them before each <code>TRAIN_B</code>. The chip has no β^k logic.</td>
+</tr>
+<tr>
+<td>D14</td>
+<td><strong>No ABORT command and no overflow reporting.</strong> Every command runs to completion; saturation is silent.</td>
+</tr>
+<tr>
+<td>D15</td>
+<td><strong>Lane memory</strong> (2026-12-18, hardware report H4): the per-lane scratch vectors and the 40-bit layer-output staging live in a <strong>single-port memory outside the core</strong>, 8 banks (one per lane) × 1024 × 64 bit = 64 KB, on its own <strong>port L</strong> (§7.1b). Core only; the host never accesses it.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="2-system">2. System</h2>
+<p><img alt="System: host, shared dual-port SRAM, WM core" src="img/v3_system.svg" /></p>
+<p>The host reaches the SRAM through port A (any bus-to-SRAM adapter); the core uses port B (64 bit, one access
+per cycle). A typical build is 32 banks × 8K × 64 bit. The core also has a private lane memory on port L (D15,
+§7.1b); its contents are scratch and undefined between commands.</p>
+<table>
+<thead>
+<tr>
+<th>Chip (WM core)</th>
+<th>Host</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>INFER</code>: one filter step, writes x, ô, r̂</td>
+<td>environment I/O, episode control</td>
+</tr>
+<tr>
+<td><code>TRAIN_A</code>, <code>TRAIN_B</code>: one world-model update</td>
+<td>replay buffer (o, a, r), stored latents x per replay step</td>
+</tr>
+<tr>
+<td><code>REFRESH</code>: re-filter staged replay slices</td>
+<td>samples training windows, draws blind spans, writes v_t and w_t</td>
+</tr>
+<tr>
+<td></td>
+<td>observation normalization (μ, σ); folds the action scale into W_a</td>
+</tr>
+<tr>
+<td></td>
+<td>writes the initial weights and the initial optimizer state (§7.3)</td>
+</tr>
+<tr>
+<td></td>
+<td>writes the per-update scalars <code>ALPHA</code>, <code>LRWD</code> and the loss scales (§8)</td>
+</tr>
+<tr>
+<td></td>
+<td>computes L_obs, L_rew for its logs from δô, δr̂ in <code>SCR_DELTA</code> (§4.3.3)</td>
+</tr>
+<tr>
+<td></td>
+<td>the agent (policy / critic on x, e.g. MR.Q); chooses what to refresh</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ownership rule.</strong> While a command runs, the host must not access the regions that command reads or writes
+(§6, "regions" column). Dual-port SRAMs do not define same-address collisions. The host <em>may</em> use other regions
+meanwhile (for example, stage the next <code>TRAIN_IN</code> during <code>REFRESH</code>).</p>
+<hr />
+<h2 id="3-model">3. Model</h2>
+<p>D_obs = 15, A = 6 (walker). Latent x ∈ ℝ¹²⁸. All tensors are trained.</p>
+<table>
+<thead>
+<tr>
+<th>Block</th>
+<th>Tensor</th>
+<th>Shape</th>
+<th style="text-align: right;">Params</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>act_proj</td>
+<td>W_a, b_a</td>
+<td>128×6, 128</td>
+<td style="text-align: right;">896</td>
+</tr>
+<tr>
+<td>GRU (gate order r, z, n)</td>
+<td>W_ih, W_hh, b_ih, b_hh</td>
+<td>384×128, 384×128, 384, 384</td>
+<td style="text-align: right;">99,072</td>
+</tr>
+<tr>
+<td>decoder</td>
+<td>W_d1, b_d1, W_d2, b_d2</td>
+<td>128×128, 128, 15×128, 15</td>
+<td style="text-align: right;">18,447</td>
+</tr>
+<tr>
+<td>update MLP</td>
+<td>W_u1, b_u1, W_u2, b_u2, W_u3, b_u3</td>
+<td>128×159, 128, 128×128, 128, 128×128, 128</td>
+<td style="text-align: right;">53,504</td>
+</tr>
+<tr>
+<td>reward head</td>
+<td>W_r1, b_r1, W_r2, b_r2</td>
+<td>64×128, 64, 1×64, 1</td>
+<td style="text-align: right;">8,321</td>
+</tr>
+<tr>
+<td><strong>total</strong></td>
+<td>20 tensors</td>
+<td></td>
+<td style="text-align: right;"><strong>180,240</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The shapes match the software model that was validated (<code>ChipFlatGRU(1, 15, 6, 128, 128, 0)</code> in
+<code>scripts/hw_chip_rl.py</code> plus the reward head in <code>scripts/mrq_walker.py</code>). The update MLP's 159th input is the
+constant 1 (the visibility flag, which is always 1 when assimilate runs). Folding it into b_u1, or merging the
+r/z biases of b_ih and b_hh, is possible but is <strong>not</strong> adopted: it changes training slightly and was not tested.</p>
+<hr />
+<h2 id="4-algorithm">4. Algorithm</h2>
+<h3 id="41-filter-step-shared-by-infer-train-forward-refresh">4.1 Filter step (shared by INFER, TRAIN forward, REFRESH)</h3>
+<p><img alt="Filter step: assimilate, evolve, heads" src="img/v3_filter_step.svg" /></p>
+<p><strong>assimilate(x, õ)</strong>, run only when v = 1:</p>
+<pre><code>h  = ReLU(W_d1 x + b_d1)
+p  = W_d2 h + b_d2                         prediction of õ (15)
+e  = õ − p
+k1 = ReLU(W_u1 [x, õ, e, 1] + b_u1)        159 inputs
+k2 = ReLU(W_u2 k1 + b_u2)
+c  = x + W_u3 k2 + b_u3
+</code></pre>
+<p>When v = 0: c = x.</p>
+<p><strong>evolve(c, a)</strong>:</p>
+<pre><code>u  = ReLU(W_a a + b_a)
+gi = W_ih u + b_ih ;  gh = W_hh c + b_hh   each split into r, z, n thirds (128 each)
+r  = σ(gi_r + gh_r) ;  z = σ(gi_z + gh_z)
+η  = gh_n                                  (stored for backward)
+n  = tanh(gi_n + r ⊙ η)
+x' = (1 − z) ⊙ n + z ⊙ c
+</code></pre>
+<p><strong>heads(x')</strong>:</p>
+<pre><code>m  = ReLU(W_d1 x' + b_d1) ;  ô = W_d2 m + b_d2         next-observation prediction (15)
+j  = ReLU(W_r1 x' + b_r1) ;  r̂ = W_r2 j + b_r2         reward prediction (1)
+</code></pre>
+<p>MACs per filter step (assimilate + evolve): 18,304 + 20,352 + 32,768 + 768 + 98,304 ≈ <strong>170K</strong>.
+Heads: 18,304 + 8,256 ≈ <strong>27K</strong>.</p>
+<h3 id="42-infer">4.2 INFER</h3>
+<p>One control step of the filter, in the order the agent needs it: the agent chooses a_t from the
+post-assimilate latent c_t, so INFER evolves with the <strong>previous</strong> action and then assimilates the new
+observation.</p>
+<p><img alt="INFER sequence between agent, host, SRAM and core" src="img/v3_infer_seq.svg" /></p>
+<pre><code>input (INFER_IO): c_{t−1} (carried), a_{t−1}, õ_t, v_t, flag first
+if not first:  x_t = evolve(c_{t−1}, a_{t−1})        else  x_t = 0         (episode start)
+               (ô_t, r̂_{t−1}) = heads(x_t)          (not written when first)
+c_t = assimilate(x_t, õ_t) if v_t else x_t
+output (INFER_IO): c_t (overwrites c_{t−1}), ô_t, r̂_{t−1}
+</code></pre>
+<p>The zero state 0 is mantissas 0 with exponent <strong>−128</strong> (hardware report G8), here and wherever a state starts
+at zero (s_0 in training, REF_X0 resets), so that the sum rule in c = s + Δ keeps Δ's exponent.
+The host gives c_t to the agent and stores it as the replay latent. Cost ≈ 0.2M MACs. Single lane, so no weight
+reuse: INFER is memory-bound (~45K weight words, ≈ 0.25 ms). (Draft 0.1 had evolve before assimilate in the
+wrong order for an agent that acts on c_t; the validated software controller used the order above.)</p>
+<h3 id="43-training-one-update">4.3 Training: one update</h3>
+<p>One <strong>update</strong> changes the weights once, using a batch of 8 training windows from the replay buffer. It is split
+into two commands that run in consecutive control steps, because a whole update (≈124M MACs) does not fit in one
+50 ms step next to INFER and REFRESH:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">#</th>
+<th>Phase</th>
+<th>Command</th>
+<th>What it does</th>
+<th>Reads</th>
+<th>Writes</th>
+<th style="text-align: right;">MACs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0</td>
+<td>Prepare</td>
+<td>host</td>
+<td>pick 8 windows, draw blind spans, write <code>TRAIN_IN</code></td>
+<td>replay buffer</td>
+<td>TRAIN_IN</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td style="text-align: right;">1</td>
+<td>Forward</td>
+<td><code>TRAIN_A</code></td>
+<td>run the filter over 24 steps for all 8 windows; keep every intermediate value</td>
+<td>W, TRAIN_IN</td>
+<td>SCR_ACT</td>
+<td style="text-align: right;">31.0M</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td>Loss</td>
+<td><code>TRAIN_A</code></td>
+<td>compare predictions with the real observations and rewards; output errors δô, δr̂</td>
+<td>SCR_ACT, TRAIN_IN</td>
+<td>registers</td>
+<td style="text-align: right;">small</td>
+</tr>
+<tr>
+<td style="text-align: right;">3</td>
+<td>Backward</td>
+<td><code>TRAIN_A</code></td>
+<td>send the errors back through time (BPTT), t = 23 → 0; keep every δ</td>
+<td>W, SCR_ACT</td>
+<td>SCR_DELTA</td>
+<td style="text-align: right;">30.8M</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td>Gradient norm</td>
+<td><code>TRAIN_B</code></td>
+<td>form each weight tile's gradient from the records, sum ‖g‖²</td>
+<td>SCR_ACT, SCR_DELTA</td>
+<td>—</td>
+<td style="text-align: right;">31.0M</td>
+</tr>
+<tr>
+<td style="text-align: right;">5</td>
+<td>Update</td>
+<td><code>TRAIN_B</code></td>
+<td>form each tile's gradient again, clip, AdamW, write the new tile</td>
+<td>+ W, OPT</td>
+<td>W, OPT</td>
+<td style="text-align: right;">31.0M</td>
+</tr>
+</tbody>
+</table>
+<p>The weights are only <strong>read</strong> in steps 1–4, so INFER and REFRESH between TRAIN_A and TRAIN_B see the old,
+consistent weights. They change only in step 5, tile by tile, and the update is complete when TRAIN_B ends.</p>
+<p><img alt="TRAIN_A and TRAIN_B data flow" src="img/v3_train.svg" /></p>
+<h4 id="431-training-data-step-0-host">4.3.1 Training data (step 0, host)</h4>
+<p><code>TRAIN_IN</code> holds B = 8 windows. Each window is 24 consecutive steps of one past episode: observations
+õ_0..õ_24 (25, the last one is only a target), and per step the action a_t, reward r_t, visibility v_t and loss
+weight w_t. The host's recipe (validated):</p>
+<ul>
+<li>windows are sampled uniformly from <strong>past</strong> episodes;</li>
+<li>a <strong>blind span</strong> of 12 steps starts at b0 ~ U{4..8}: v_t = 0 there, so the model must predict without seeing;</li>
+<li>predictions made inside the blind span count more: w_t = 2.5 for t ∈ [b0−1, b0+11), else 1.</li>
+</ul>
+<p><img alt="Training window of 24 steps: warm-up, blind span, re-lock" src="img/v3_window.svg" /></p>
+<p>Every window starts from a zero state, s_0 = 0, so the first steps (warm-up) let the model lock onto the
+episode before the sensors go dark, and the last steps (re-lock) train it to recover when they come back.</p>
+<h4 id="432-forward-step-1">4.3.2 Forward (step 1)</h4>
+<p>The filter of §4.1 is unrolled over the window, for all 8 windows at once (each weight read is used 8 times):</p>
+<pre><code>s_0 = 0                                    (the zero state: mantissas 0, exponent −128, §4.2)
+for t = 0 .. 23:
+    c_t       = assimilate(s_t, õ_t)   if v_t = 1,  else  c_t = s_t
+    s_{t+1}   = evolve(c_t, a_t)
+    ô_{t+1}, r̂_t = heads(s_{t+1})      predictions of the next observation and of this step's reward
+</code></pre>
+<p>Every intermediate value the backward pass will need (ReLU outputs, gate inputs, GRU state) is written to
+<code>SCR_ACT</code>, one record per window and step (§7.3).</p>
+<p><img alt="Window unrolled: forward left to right, backward right to left" src="img/v3_bptt.svg" /></p>
+<h4 id="433-loss-step-2">4.3.3 Loss (step 2)</h4>
+<pre><code>L_obs = (K_OBS/2) · Σ_b Σ_t w_t · ‖ô_{t+1} − õ_{t+1}‖²        weighted next-observation error
+L_rew = (K_REW/2) · Σ_b Σ_t (r̂_t − r_t)²                       reward error
+K_OBS = 2 / (15 · Σ_b Σ_t w_t)  (= 2/(15·336) with the recipe) ;  K_REW = 2 / (8 · 24)
+</code></pre>
+<p>i.e. the mean squared errors, the observation term weighted by w_t. Their derivatives are the <strong>output errors</strong>
+that start the backward pass:</p>
+<pre><code>δô_{t+1} = K_OBS · w_t · (ô_{t+1} − õ_{t+1})        δr̂_t = K_REW · (r̂_t − r_t)
+</code></pre>
+<p>K_OBS and K_REW are host registers (§8). The chip does <strong>not</strong> compute L_obs and L_rew (hardware decision H6.4):
+they feed only the host's logs. After TRAIN_A the host computes them from the output errors in <code>SCR_DELTA</code>:
+L_obs = Σ_b Σ_t ‖δô_{t+1}‖² / (2 · K_OBS · w_t) and L_rew = Σ_b Σ_t δr̂_t² / (2 · K_REW). Because δô, δr̂ are
+rounded to 16 bits, these match the formulas above to ≈ 10⁻⁴ (relative).</p>
+<h4 id="434-backward-through-time-step-3">4.3.4 Backward through time (step 3)</h4>
+<p>The errors flow back from t = 23 to t = 0. δs_t means "how the loss changes with the state s_t"; it collects
+the error from this step's predictions and from every later step (through the GRU). Start with δs_24 = 0.
+For each t, in this order (⊙𝟙[·] is the ReLU mask, σ′ and tanh′ are the slopes of the PWL tables, §9):</p>
+<pre><code>1. heads    (errors of the predictions made from s_{t+1})
+            δm = (W_d2ᵀ δô) ⊙ 𝟙[m&gt;0] ;  δj = (W_r2ᵀ δr̂) ⊙ 𝟙[j&gt;0]
+            δs_{t+1} += W_d1ᵀ δm + W_r1ᵀ δj
+2. GRU      (s_{t+1} = evolve(c_t, a_t))
+            δn = δs_{t+1} ⊙ (1−z) ;  δz = δs_{t+1} ⊙ (c − n)
+            γ_n = δn ⊙ tanh′ ;  γ_z = δz ⊙ σ′_z ;  γ_r = γ_n ⊙ η ⊙ σ′_r
+            δgi = [γ_r, γ_z, γ_n] ;  δgh = [γ_r, γ_z, γ_n ⊙ r]
+            δu = (W_ihᵀ δgi) ⊙ 𝟙[u&gt;0]                         (to the action projection)
+            δc = δs_{t+1} ⊙ z + W_hhᵀ δgh                     (to the post-assimilate state)
+3. assimilate (c_t = s_t + update; skipped when v_t = 0, then δs_t = δc)
+            δk2 = (W_u3ᵀ δc) ⊙ 𝟙[k2&gt;0] ;  δk1 = (W_u2ᵀ δk2) ⊙ 𝟙[k1&gt;0]
+            [δq_s, ·, δq_e, ·] = W_u1ᵀ δk1                    (the input q = [s, õ, e, 1])
+            δp = −δq_e ;  δh = (W_d2ᵀ δp) ⊙ 𝟙[h&gt;0]            (e = õ − p, through the decoder)
+            δs_t = δc + δq_s + W_d1ᵀ δh                       (passed on to step t−1)
+</code></pre>
+<p>Each step's δ vectors are written to <code>SCR_DELTA</code>. TRAIN_A forms <strong>no</strong> weight gradients: those need sums over
+all 192 window-steps, which TRAIN_B does tile by tile.</p>
+<h4 id="435-weight-gradients-and-their-norm-step-4">4.3.5 Weight gradients and their norm (step 4)</h4>
+<p>Every weight gradient is a sum of outer products, "error of a layer's output × that layer's input", over the
+8 windows and 24 steps:</p>
+<pre><code>ΔW = Σ_b Σ_t δ_out · inputᵀ        Δb = Σ_b Σ_t δ_out
+</code></pre>
+<p>(the pairs are listed in §7.2; W_d1 and W_d2 get both their decoder use in assimilate and their head use).
+TRAIN_B walks all 802 weight tiles and bias blocks; for each, it reads the matching δ and input slices from the
+records, accumulates the 16×16 tile of ΔW, and adds its squares to ‖g‖². Nothing is written.</p>
+<h4 id="436-update-step-5">4.3.6 Update (step 5)</h4>
+<p>Clipping needs the norm of the <strong>whole</strong> gradient before any weight may change, so the gradient is computed a
+second time instead of being stored (a gradient buffer would cost another 360 KB of SRAM). Pass 2 recomputes
+each tile's ΔW, bit-identical to pass 1, and updates it at once:</p>
+<pre><code>clip  c = min(1, CLIP / ‖g‖)                    CLIP = 1.0
+g     = c · ΔW
+m    ← β1 m + (1−β1) g                          first moment  (OPT)
+v    ← β2 v + (1−β2) g²                         second moment (OPT, stored as √v)
+W    ← W − ALPHA · m / √v − LRWD · W            AdamW step + weight decay
+ALPHA = lr · √(1−β2^k) / (1−β1^k)               bias correction, computed by the host (D13)
+LRWD  = lr · wd
+</code></pre>
+<p>lr = 3e-4, wd = 1e-4, β1 = 0.9, β2 = 0.999 (β1, β2 hard-wired), k = 1, 2, … the host's update count. There is
+no ε: an element with v = 0 also has m = 0 and changes only by weight decay. Weight decay applies to all
+tensors, as in the validated software. <code>TRAIN_STEP</code> counts completed TRAIN_B commands (information only).</p>
+<p><strong>Cost per update:</strong> TRAIN_A ≈ 61.8M MACs (forward 31.0M + backward 30.8M), TRAIN_B ≈ 62.0M MACs (two ΔW
+passes of 31.0M) + AdamW on 180K parameters. Assimilate runs only on the 12 visible steps of each window, so
+its MACs count 96 times, not 192 (draft 0.2 counted 192: 76M / 68M).</p>
+<h3 id="44-refresh">4.4 REFRESH</h3>
+<p>Re-filters replay episodes so the host's stored latents match the current weights. 8 independent lanes; each
+lane walks one stored episode, 4 steps per call, carrying its state in <code>REF_X0</code>.</p>
+<pre><code>for lane ℓ = 0..7 (together, sharing weight reads):
+    x = REF_X0[ℓ]
+    for i = 0..3:
+        x = assimilate(x, õ[ℓ,i])          (v = 1 always)
+        REF_OUT[ℓ,i] = x                   the latent the agent uses (post-assimilate)
+        x = evolve(x, a[ℓ,i])
+    REF_X0[ℓ] = x
+</code></pre>
+<p>The host writes <code>REF_X0[ℓ] = 0</code> (mantissas 0, e = −128, §4.2) when lane ℓ starts a new episode and copies <code>REF_OUT</code> into its stored latents.
+Cost ≈ 32 × 170K ≈ <strong>5.4M MACs</strong> per call. The latent stored for the agent is the <strong>post-assimilate</strong> state
+(as INFER's x after assimilate), which is what the validated MR.Q setup used.</p>
+<hr />
+<h2 id="5-schedule-per-50-ms-control-step">5. Schedule (per 50 ms control step)</h2>
+<p><img alt="Two control steps: INFER, TRAIN_A or TRAIN_B, REFRESH" src="img/v3_schedule.svg" /></p>
+<ul>
+<li>
+<p>One update per 2 control steps (125 per 250-step episode). INFER always runs first in its step, so its latency
+  is never extended by training. INFER uses the live weights.</p>
+</li>
+<li>
+<p>Training starts after the host has some past-episode data (the validated recipe: 20 random episodes, then 625
+  warm-up updates before acting with the agent).</p>
+</li>
+<li>
+<p>The host may skip TRAIN or REFRESH in any step (for example to save power); the commands are independent,
+  except that <code>TRAIN_B</code> must follow its <code>TRAIN_A</code>.</p>
+</li>
+</ul>
+<p><strong>Sizing.</strong> Worst step ≈ 0.2M + 61.8M + 5.5M ≈ <strong>67.5M MACs</strong>. Budget 45 ms (5 ms margin) at 200 MHz = 9.0M cycles.
+With <strong>16 multipliers</strong> (D12) the worst step needs 4.2M busy cycles, i.e. <strong>47% utilization</strong>. Memory port B:
+in TRAIN and REFRESH every weight read serves 8 lanes, so 16 MACs need 2 weights (32 bits) per cycle, ≈ 50% of
+the port, leaving the rest for activations and δ records.</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th style="text-align: right;">MACs</th>
+<th style="text-align: right;">busy cycles at 100% (16 MACs)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>INFER</td>
+<td style="text-align: right;">0.2M</td>
+<td style="text-align: right;">memory-bound: ≈ 45K word reads (≈ 0.25 ms)</td>
+</tr>
+<tr>
+<td>TRAIN_A</td>
+<td style="text-align: right;">61.8M</td>
+<td style="text-align: right;">3.86M (19.3 ms)</td>
+</tr>
+<tr>
+<td>TRAIN_B</td>
+<td style="text-align: right;">62.0M + AdamW</td>
+<td style="text-align: right;">≈ 4.05M (20.3 ms)</td>
+</tr>
+<tr>
+<td>REFRESH</td>
+<td style="text-align: right;">5.4M</td>
+<td style="text-align: right;">0.34M (1.7 ms)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="6-commands">6. Commands</h2>
+<table>
+<thead>
+<tr>
+<th>CMD</th>
+<th style="text-align: right;">Code</th>
+<th>Reads (regions)</th>
+<th>Writes (regions)</th>
+<th style="text-align: right;">MACs</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>INFER</code></td>
+<td style="text-align: right;">0x01</td>
+<td>W, INFER_IO</td>
+<td>INFER_IO</td>
+<td style="text-align: right;">0.2M</td>
+<td>§4.2</td>
+</tr>
+<tr>
+<td><code>TRAIN_A</code></td>
+<td style="text-align: right;">0x02</td>
+<td>W, TRAIN_IN</td>
+<td>SCR_ACT, SCR_DELTA</td>
+<td style="text-align: right;">~61.8M</td>
+<td>uses the RNG</td>
+</tr>
+<tr>
+<td><code>TRAIN_B</code></td>
+<td style="text-align: right;">0x03</td>
+<td>W, OPT, SCR_ACT, SCR_DELTA</td>
+<td>W, OPT</td>
+<td style="text-align: right;">~62.0M + AdamW</td>
+<td>writes <code>GNORM</code>, increments <code>TRAIN_STEP</code>; uses the RNG</td>
+</tr>
+<tr>
+<td><code>REFRESH</code></td>
+<td style="text-align: right;">0x04</td>
+<td>W, REF_IN, REF_X0</td>
+<td>REF_OUT, REF_X0</td>
+<td style="text-align: right;">5.4M</td>
+<td>8 lanes × 4 steps</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Protocol.</strong> Host writes the input regions (and, for TRAIN_B, <code>ALPHA</code>) → writes <code>CMD</code> → the chip sets
+<code>STATUS.busy</code> → on completion clears busy, sets <code>STATUS.done</code> (sticky, write-1-to-clear) and raises <code>irq</code> if
+enabled → host reads outputs. Every command runs to completion (D14).
+A <code>CMD</code> write while busy is ignored and sets <code>ERR = E_BUSY</code>. An unknown code sets <code>ERR = E_OPC</code>.
+<code>TRAIN_B</code> must follow a completed <code>TRAIN_A</code> on the same <code>TRAIN_IN</code> with no other <code>TRAIN_A</code> in between; INFER and
+REFRESH in between are allowed (they do not touch SCR_*). The chip does not check this.</p>
+<hr />
+<h2 id="7-memory">7. Memory</h2>
+<h3 id="71-port-b-core-side-of-the-dual-port-sram">7.1 Port B (core side of the dual-port SRAM)</h3>
+<table>
+<thead>
+<tr>
+<th>Signal</th>
+<th style="text-align: right;">Width</th>
+<th>Dir (core)</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mem_en</code></td>
+<td style="text-align: right;">1</td>
+<td>out</td>
+<td>access this cycle</td>
+</tr>
+<tr>
+<td><code>mem_we</code></td>
+<td style="text-align: right;">1</td>
+<td>out</td>
+<td>1 = write</td>
+</tr>
+<tr>
+<td><code>mem_be</code></td>
+<td style="text-align: right;">8</td>
+<td>out</td>
+<td>byte enables</td>
+</tr>
+<tr>
+<td><code>mem_addr</code></td>
+<td style="text-align: right;">18</td>
+<td>out</td>
+<td>64-bit word address (2 MB space)</td>
+</tr>
+<tr>
+<td><code>mem_wdata</code></td>
+<td style="text-align: right;">64</td>
+<td>out</td>
+<td>write data</td>
+</tr>
+<tr>
+<td><code>mem_rdata</code></td>
+<td style="text-align: right;">64</td>
+<td>in</td>
+<td>read data, fixed latency <code>MEM_LAT</code> = 2 cycles: the SRAM has registered outputs (hardware decision H8.2)</td>
+</tr>
+</tbody>
+</table>
+<p>No handshake and no arbitration: the core issues at most one access per cycle. Peak 1.6 GB/s.</p>
+<h3 id="71b-port-l-core-side-of-the-lane-memory">7.1b Port L (core side of the lane memory)</h3>
+<p>8 single-port banks, one per lane, each 1024 × 64 bit (64 KB in total), outside the core and outside its
+synthesis scope. All banks share one address.</p>
+<table>
+<thead>
+<tr>
+<th>Signal</th>
+<th style="text-align: right;">Width</th>
+<th>Dir (core)</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>l_en</code></td>
+<td style="text-align: right;">1</td>
+<td>out</td>
+<td>access this cycle</td>
+</tr>
+<tr>
+<td><code>l_we</code></td>
+<td style="text-align: right;">8</td>
+<td>out</td>
+<td>write enable per bank (lane); all 0 = read</td>
+</tr>
+<tr>
+<td><code>l_addr</code></td>
+<td style="text-align: right;">10</td>
+<td>out</td>
+<td>word address, the same for all 8 banks</td>
+</tr>
+<tr>
+<td><code>l_wdata</code></td>
+<td style="text-align: right;">512</td>
+<td>out</td>
+<td>bank j = [64j+63 : 64j]</td>
+</tr>
+<tr>
+<td><code>l_rdata</code></td>
+<td style="text-align: right;">512</td>
+<td>in</td>
+<td>read data of all 8 banks, fixed latency <code>L_LAT</code> = 2 cycles: registered outputs (H8.2)</td>
+</tr>
+</tbody>
+</table>
+<p>One read or one write per cycle. Words 0–511: vector slots (4 × 16-bit values per word, same layout as a
+vector in §7.3); words 512–1023: 40-bit staging values, one per word, sign-extended to bit 39 (bits 0–39);
+for the few values with an exponent per element (TRAIN_B, AdamW v) that exponent is in bits 40–55. During
+TRAIN_B, words 896–1023 hold the 802 per-unit sums of squares instead (hardware report H6.2); TRAIN_B uses at
+most 64 staging values, so the two never meet.
+The slot map is defined by the hardware design (H9, generated by <code>neurons/hw/v3_steps.py</code>), not by this
+specification.</p>
+<h3 id="72-regions">7.2 Regions</h3>
+<p>Base addresses are host-programmable registers (§8), 64-bit word aligned. Sizes follow from §7.3.</p>
+<p><img alt="Memory map of the 2 MB SRAM" src="img/v3_memory.svg" /></p>
+<table>
+<thead>
+<tr>
+<th>Region</th>
+<th>Contents</th>
+<th style="text-align: right;">Words</th>
+<th style="text-align: right;">Bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>W</code></td>
+<td>20 tensors as 16×16 tiles (biases as 16-element blocks), INT16; unit exponent table; E_T</td>
+<td style="text-align: right;">45,894</td>
+<td style="text-align: right;">367,152</td>
+</tr>
+<tr>
+<td><code>OPT</code></td>
+<td>m (INT8) and √v code (log8) per parameter, same tiling; their exponent tables</td>
+<td style="text-align: right;">46,090</td>
+<td style="text-align: right;">368,720</td>
+</tr>
+<tr>
+<td><code>SCR_ACT</code></td>
+<td>per window and step: the forward record (§7.3); plus s8_24 per window</td>
+<td style="text-align: right;">80,136</td>
+<td style="text-align: right;">641,088</td>
+</tr>
+<tr>
+<td><code>SCR_DELTA</code></td>
+<td>per window and step: the δ record (§7.3); plus the 8-word gradient exponent table</td>
+<td style="text-align: right;">79,112</td>
+<td style="text-align: right;">632,896</td>
+</tr>
+<tr>
+<td><code>TRAIN_IN</code></td>
+<td>8 windows × 25 step records</td>
+<td style="text-align: right;">1,400</td>
+<td style="text-align: right;">11,200</td>
+</tr>
+<tr>
+<td><code>INFER_IO</code></td>
+<td>c, a, õ, v, flags in; c, ô, r̂ out</td>
+<td style="text-align: right;">45</td>
+<td style="text-align: right;">360</td>
+</tr>
+<tr>
+<td><code>REF_IN</code></td>
+<td>8 lanes × 4 steps × (õ, a)</td>
+<td style="text-align: right;">224</td>
+<td style="text-align: right;">1,792</td>
+</tr>
+<tr>
+<td><code>REF_X0</code></td>
+<td>8 lanes × x</td>
+<td style="text-align: right;">264</td>
+<td style="text-align: right;">2,112</td>
+</tr>
+<tr>
+<td><code>REF_OUT</code></td>
+<td>8 lanes × 4 steps × c</td>
+<td style="text-align: right;">1,056</td>
+<td style="text-align: right;">8,448</td>
+</tr>
+<tr>
+<td><strong>total</strong></td>
+<td></td>
+<td style="text-align: right;"><strong>254,221</strong></td>
+<td style="text-align: right;"><strong>2,033,768</strong> (97.0% of the 262,144-word space)</td>
+</tr>
+</tbody>
+</table>
+<p>Gradient pairs used by TRAIN_B (ΔW = Σ_{b,t} δ · inputᵀ):</p>
+<table>
+<thead>
+<tr>
+<th>Tensor</th>
+<th>δ (SCR_DELTA)</th>
+<th>input (SCR_ACT / TRAIN_IN)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>W_d2</td>
+<td>δô; δp</td>
+<td>m; h</td>
+</tr>
+<tr>
+<td>W_d1</td>
+<td>δm; δh</td>
+<td>s8_{t+1}; s8_t</td>
+</tr>
+<tr>
+<td>W_r2, W_r1</td>
+<td>δr̂, δj</td>
+<td>j, s8_{t+1}</td>
+</tr>
+<tr>
+<td>W_ih, W_hh</td>
+<td>δgi, δgh</td>
+<td>u, c</td>
+</tr>
+<tr>
+<td>W_a</td>
+<td>δu</td>
+<td>a8: TRAIN_IN a rounded to 8 bits as in forward (TRAIN_B rounds it again; hardware report G10)</td>
+</tr>
+<tr>
+<td>W_u3, W_u2, W_u1</td>
+<td>δc, δk2, δk1</td>
+<td>k2, k1, q</td>
+</tr>
+<tr>
+<td>biases</td>
+<td>the same δ</td>
+<td>1</td>
+</tr>
+</tbody>
+</table>
+<p>Assimilate terms are skipped for steps with v_t = 0.</p>
+<h3 id="73-record-layout">7.3 Record layout</h3>
+<p><strong>General rules.</strong></p>
+<ul>
+<li>
+<p>A <em>vector</em> of n values is ⌈n/4⌉ words of 16-bit two's-complement mantissas, element 0 in bits [15:0] of the
+  first word, zero-padded to a multiple of 4. 8-bit block-FP values are stored sign-extended in 16 bits.</p>
+</li>
+<li>
+<p>Block exponents are signed 16-bit and live in the <strong>record header</strong>: the first word(s) of a record, 4
+  exponents per word, in the order the vectors appear in the record, zero-padded.</p>
+</li>
+<li>
+<p>Fixed-point fields (no exponent): actions a in Q14, gate pre-activations in Q12 (§9).</p>
+</li>
+<li>Every region is read and written as contiguous bursts in the order the commands consume it.</li>
+</ul>
+<p><strong>W.</strong> The 20 tensors in §3 order. A matrix is padded to multiples of 16 in both dimensions (W_a 128×16,
+W_d2 16×128, W_u1 128×160, W_r2 16×64; padding is zero and stays zero) and stored as 16×16 tiles, row-block
+major; inside a tile, 16 rows of 4 words. A bias is stored as 16-element blocks of 4 words. Each tile or bias
+block is a <em>unit</em> with its own exponent (802 units). After the last tensor: the unit exponent table
+(802 entries, 4 per word: 201 words), then, from a fresh word, the 20 per-tensor maximum exponents E_T (5 words).
+(The W size was 45,889 words in draft 0.2, which left out the E_T words.)</p>
+<p><strong>OPT.</strong> For every unit, in W order: m as INT8 (tile = 32 words, bias block = 2 words, 8 bytes per word); then,
+in the same order, the √v codes (log8, same packing); then two tables of 802 entries: the m exponent per unit,
+and the √v top T per unit. Host initial state: m = 0, all √v codes = 255 (= zero), exponents and T = 0.</p>
+<p><strong>SCR_ACT step record</strong> (window b, step t; 416 words), in the order written by the forward pass:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Format</th>
+<th style="text-align: right;">Words</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>header: exponents of s8, h, q, k1, k2, c, u, η, m, j</td>
+<td>10 × int16</td>
+<td style="text-align: right;">3</td>
+</tr>
+<tr>
+<td>s8 = s_t rounded to 8-bit block FP (decoder / reward input)</td>
+<td>8-bit</td>
+<td style="text-align: right;">32</td>
+</tr>
+<tr>
+<td>h, q = [s_t, õ_t, e_t, 1] (159 + 1 pad), k1, k2</td>
+<td>8-bit</td>
+<td style="text-align: right;">32 + 40 + 32 + 32</td>
+</tr>
+<tr>
+<td>c, u</td>
+<td>16-bit, 8-bit</td>
+<td style="text-align: right;">32 + 32</td>
+</tr>
+<tr>
+<td>a_r, a_z, a_n: gate pre-activations</td>
+<td>Q12 (16-bit fixed)</td>
+<td style="text-align: right;">3 × 32</td>
+</tr>
+<tr>
+<td>η = gh_n</td>
+<td>16-bit</td>
+<td style="text-align: right;">32</td>
+</tr>
+<tr>
+<td>m, j (heads of s_{t+1})</td>
+<td>8-bit</td>
+<td style="text-align: right;">32 + 16</td>
+</tr>
+<tr>
+<td>ô_{t+1} (15 + 1 pad), then {e_ô, r̂_t mantissa, e_r̂, 0}: the predictions, read back by the backward pass for the output errors (hardware report G15)</td>
+<td>8-bit</td>
+<td style="text-align: right;">4 + 1</td>
+</tr>
+</tbody>
+</table>
+<p>When v_t = 0, h, q, k1, k2 and their header exponents are not written and c = s_t. After the 24 records of a window: a 33-word record
+with s8_24 (1 header word + 32). Records are window-major: window b, steps 0..23, then s8_24.</p>
+<p><strong>SCR_DELTA step record</strong> (412 words), in the order produced by the backward pass: header (12 exponents,
+3 words), δô (4), δr̂ (1), δm (32), δj (16), δgi (96), δgh (96), δu (32), δc (32), δk2 (32), δk1 (32), δp (4),
+δh (32). All 16-bit block FP. When v_t = 0, δk2, δk1, δp, δh and their header exponents are not written (TRAIN_B skips them). After all records: an 8-word table with the gradient reference exponent E_g per
+weight tensor (§9.3), written by TRAIN_A.</p>
+<p><strong>TRAIN_IN step record</strong> (window b, step t = 0..24; 7 words): header word {e_õ, vw, r, 0}, then õ_t (4 words),
+then a_t (2 words, Q14). vw = v_t in bit 15 and w_t in bits [7:0] as UQ4.4 (1.0 = 16, 2.5 = 40). r_t is Q14.
+Step 24 carries õ_24 only.</p>
+<p><strong>INFER_IO</strong> (45 words):</p>
+<table>
+<thead>
+<tr>
+<th>Words</th>
+<th>Content</th>
+<th>Dir</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>{flags (bit0 v_t, bit1 first), e_õ, 0, 0}</td>
+<td>in</td>
+</tr>
+<tr>
+<td>1–2</td>
+<td>a_{t−1}, Q14</td>
+<td>in</td>
+</tr>
+<tr>
+<td>3–6</td>
+<td>õ_t</td>
+<td>in</td>
+</tr>
+<tr>
+<td>7</td>
+<td>{e_c, 0, 0, 0}</td>
+<td>in/out</td>
+</tr>
+<tr>
+<td>8–39</td>
+<td>c (128, 16-bit): c_{t−1} in, c_t out</td>
+<td>in/out</td>
+</tr>
+<tr>
+<td>40</td>
+<td>{e_ô, r̂ mantissa, e_r̂, 0}</td>
+<td>out</td>
+</tr>
+<tr>
+<td>41–44</td>
+<td>ô_t</td>
+<td>out</td>
+</tr>
+</tbody>
+</table>
+<p><strong>REF_IN</strong> lane-major, then step: 7-word records {e_õ, 0, 0, 0}, õ (4), a (2, Q14).
+<strong>REF_X0</strong> 8 × (1 header word + 32); a reset lane is mantissas 0 with e = −128. <strong>REF_OUT</strong> lane-major, then step: 8 × 4 × (1 header word + 32).</p>
+<hr />
+<h2 id="8-control-registers-axi4-lite-slave-32-bit-12-bit-address">8. Control registers (AXI4-Lite slave, 32-bit, 12-bit address)</h2>
+<p><strong>SF16</strong> scalar format: bits [15:0] unsigned mantissa M with <strong>M ≤ 32767</strong> (bit 15 zero, so M is a valid
+signed 16-bit multiplier operand; hardware report G13), bits [23:16] signed exponent E, value = M · 2^E;
+bits [31:24] zero. The host rounds its values half up to the finest E with M ≤ 32767; GNORM is written the same way.</p>
+<table>
+<thead>
+<tr>
+<th>Addr</th>
+<th>Name</th>
+<th>Access</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x000</td>
+<td><code>ID</code></td>
+<td>R</td>
+<td>0x574D0003 ("WM", v3)</td>
+</tr>
+<tr>
+<td>0x004</td>
+<td><code>CFG_INFO</code></td>
+<td>R</td>
+<td>[7:0] MAC units (16), [11:8] MEM_LAT (2), [15:12] lanes (8)</td>
+</tr>
+<tr>
+<td>0x008</td>
+<td><code>CMD</code></td>
+<td>W</td>
+<td>command code (§6); starts the command</td>
+</tr>
+<tr>
+<td>0x00C</td>
+<td><code>STATUS</code></td>
+<td>R/W1C</td>
+<td>bit0 busy, bit1 done (W1C)</td>
+</tr>
+<tr>
+<td>0x010</td>
+<td><code>ERR</code></td>
+<td>R/W1C</td>
+<td>0 OK, 1 E_OPC, 2 E_BUSY</td>
+</tr>
+<tr>
+<td>0x014</td>
+<td><code>IRQ_EN</code></td>
+<td>R/W</td>
+<td>bit0 done interrupt enable</td>
+</tr>
+<tr>
+<td>0x020–0x040</td>
+<td><code>BASE_W</code>, <code>BASE_OPT</code>, <code>BASE_SACT</code>, <code>BASE_SDLT</code>, <code>BASE_TIN</code>, <code>BASE_IIO</code>, <code>BASE_RIN</code>, <code>BASE_RX0</code>, <code>BASE_ROUT</code></td>
+<td>R/W</td>
+<td>region base word addresses (18 bit)</td>
+</tr>
+<tr>
+<td>0x050</td>
+<td><code>TRAIN_STEP</code></td>
+<td>R/W</td>
+<td>completed TRAIN_B count (information only)</td>
+</tr>
+<tr>
+<td>0x054</td>
+<td><code>ALPHA</code></td>
+<td>R/W</td>
+<td>SF16: lr · √(1−β2^k) / (1−β1^k); host writes before each TRAIN_B</td>
+</tr>
+<tr>
+<td>0x058</td>
+<td><code>LRWD</code></td>
+<td>R/W</td>
+<td>SF16: lr · wd</td>
+</tr>
+<tr>
+<td>0x05C</td>
+<td><code>CLIP</code></td>
+<td>R/W</td>
+<td>SF16: global-norm clip threshold (1.0)</td>
+</tr>
+<tr>
+<td>0x060</td>
+<td><code>K_OBS</code></td>
+<td>R/W</td>
+<td>SF16: observation loss scale (§4.3)</td>
+</tr>
+<tr>
+<td>0x064</td>
+<td><code>K_REW</code></td>
+<td>R/W</td>
+<td>SF16: reward loss scale</td>
+</tr>
+<tr>
+<td>0x068</td>
+<td><code>GNORM</code></td>
+<td>R</td>
+<td>SF16: ‖g‖ of the last TRAIN_B</td>
+</tr>
+<tr>
+<td>0x06C–0x070</td>
+<td>—</td>
+<td>—</td>
+<td>reserved (were <code>LOSS_OBS</code>, <code>LOSS_REW</code>; the host computes the losses, §4.3.3)</td>
+</tr>
+<tr>
+<td>0x074</td>
+<td>—</td>
+<td>—</td>
+<td>reserved (was <code>RNG_KEY</code>; the round keys are fixed, §9.4)</td>
+</tr>
+<tr>
+<td>0x078</td>
+<td><code>RNG_CTR</code></td>
+<td>R/W</td>
+<td>32-bit draw counter (advances by one per random draw); the host's seed</td>
+</tr>
+<tr>
+<td>0x07C</td>
+<td><code>CYCLES</code></td>
+<td>R</td>
+<td>cycles of the last command</td>
+</tr>
+</tbody>
+</table>
+<p>Ports of the core: <code>clk</code> (200 MHz), <code>rst_n</code> (async assert, sync deassert), AXI4-Lite slave, <code>irq</code>, memory port B (§7.1).</p>
+<hr />
+<h2 id="9-number-formats-frozen-d11">9. Number formats (frozen, D11)</h2>
+<h3 id="91-formats">9.1 Formats</h3>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Format</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Weights and biases</td>
+<td>INT16, one power-of-two exponent per unit (16×16 tile or 16-bias block); updates rounded stochastically</td>
+</tr>
+<tr>
+<td>AdamW m</td>
+<td>INT8, one exponent per unit, stochastic rounding</td>
+</tr>
+<tr>
+<td>AdamW √v</td>
+<td>log8: code c, √v = 2^((T − c)/16) with T the unit's top; c = 255 means 0; stochastic rounding</td>
+</tr>
+<tr>
+<td>GRU state (s, c), gate pre-activation sums gi, gh, η</td>
+<td>16-bit block FP (one exponent per vector), round to nearest</td>
+</tr>
+<tr>
+<td>MLP activations (every Linear input and output)</td>
+<td>8-bit block FP (stored in 16 bits), round to nearest</td>
+</tr>
+<tr>
+<td>Gate inputs to σ / tanh</td>
+<td>Q12, saturated to ±4</td>
+</tr>
+<tr>
+<td>Gate values r, z / n</td>
+<td>Q15 / Q14 (outputs of the PWL unit)</td>
+</tr>
+<tr>
+<td>Backprop δ (every vector the backward pass rounds)</td>
+<td>16-bit block FP, stochastic rounding</td>
+</tr>
+<tr>
+<td>Actions, rewards</td>
+<td>Q14 (host-written)</td>
+</tr>
+<tr>
+<td>σ, tanh</td>
+<td>32-segment piecewise linear on [−4, 4], table in Q14; σ(y) = (1 + tanh(y/2))/2; derivatives = segment slopes (0 when saturated)</td>
+</tr>
+<tr>
+<td>Accumulators</td>
+<td>40-bit signed, saturating</td>
+</tr>
+<tr>
+<td>Scalars (registers, clip factor)</td>
+<td>SF16</td>
+</tr>
+</tbody>
+</table>
+<p>Block-FP rounding (as v2 <code>requant</code>): shift s = max(0, bitlen(max|m|) − (bits−1)); nearest = round half up;
+stochastic = add (random &amp; (2^s − 1)) before the shift; saturate at ±(2^(bits−1) − 1).</p>
+<p><strong>Sums of differently scaled terms</strong> (hardware decision H5.2): two terms m1·2^e1 and m2·2^e2 with e1 ≥ e2 are
+added by shifting m2 right by e1 − e2 (round half up), adding it to m1 and saturating at 40 bits; the result
+has exponent e1 (the coarser term's). A sum of more terms is formed two terms at a time, in the order its
+formula lists them, and rounded once at the end. Exact products (16 × 16 bit) count as terms. Wherever this
+specification says a sum is "formed exactly", this rule is meant.</p>
+<p><strong>Sums inside AdamW</strong> (hardware report G11): the m, v and W sums of §9.3 line up on the <strong>finer</strong> exponent,
+capped so the 40-bit sum cannot overflow: with e_c and w_c the exponent and the format width (bits, sign
+included) of the coarser term, e = max(min(e1, e2), e_c − max(0, 39 − w_c)). Each term is shifted by its
+e_i − e (left, exact; or right, round half up, only where the cap applies); add; saturate at 40 bits. A 16-bit
+term is shifted left by at most 23 bits. Widths are those of the formula's terms (INT8 m: 8; a 16 × 13-bit
+product: 29; a partial sum: its bound, 40 if unknown). Small terms are kept down to 2⁻²³ of the coarser term's
+last bit, so the final stochastic rounding sees them.</p>
+<h3 id="92-rounding-points-forward">9.2 Rounding points (forward)</h3>
+<ul>
+<li>
+<p>Linear layers: the input vector is rounded to 8 bits (s8 for the decoder and reward head, q for W_u1), the
+  output accumulator to 8 bits. Where ReLU follows, the accumulator vector is rounded first (its exponent set by
+  the largest magnitude, negatives included) and ReLU is applied to the rounded values; the ReLU mask used in
+  backward is 𝟙[rounded value &gt; 0] (hardware report G6, as validated with <code>--chip-q</code>). The GRU products gi = W_ih u + b_ih and gh = W_hh c + b_hh are rounded to 16 bits.</p>
+</li>
+<li>
+<p>Matrix–vector product with per-unit exponents: each tile row's 16-product partial sum (exact) is shifted to the
+  tensor's maximum unit exponent E_T (right shift, round half up; shifts over 30 give 0), then accumulated in
+  40 bits. The accumulators of an output vector are on one grid g = E_T + e_x (e_x the input's exponent, per
+  lane). Each bias block enters before the products as b · 2^(e_b − g): a left shift when e_b ≥ g, a right shift
+  with round half up when e_b &lt; g, saturated at 40 bits (hardware report G5). The backward products (Wᵀ δ) have
+  no bias.</p>
+</li>
+<li>
+<p>e = õ − p is formed by the sum rule (§9.1). q = [s, õ, e, 1] is rounded to 8 bits <strong>once, from each part's own
+  exponent</strong> (hardware report G7): the shared exponent is E = max(min_p e_p, max_p (e_p + bitlen(max|m_p|)) − 7);
+  each part is shifted by E − e_p (right with round half up, or left, exact) and saturated to ±127. The
+  constant 1 is the part (m = 1, e = 0).</p>
+</li>
+<li>
+<p>c = s + Δ is formed by the sum rule and rounded to 16 bits. x' = (1 − z) n + z c is formed by the sum rule and rounded to 16 bits.</p>
+</li>
+<li>Gate sums (gi_r + gh_r, gi_z + gh_z, gi_n + r ⊙ η) are formed by the sum rule and converted to Q12.</li>
+</ul>
+<h3 id="93-rounding-points-backward-and-update">9.3 Rounding points (backward and update)</h3>
+<ul>
+<li>
+<p>Every δ vector listed in the SCR_DELTA record is rounded to 16 bits stochastically; δs is rounded once per
+  step after all its terms are summed (sum rule, §9.1, in the order of §4.3.4).</p>
+</li>
+<li>
+<p>Values between element-wise products that are not stored (δn, δz, c − n, γ_n, γ_n ⊙ η, γ_z before
+  concatenation, and the like) are rounded to 16-bit block FP, round half up, after each 16 × 16 product
+  (hardware report G9, the H7.2 rule); they take no random draws.</p>
+</li>
+<li>
+<p>Output errors: kw = K_OBS · w_t (w_t UQ4.4) and d = ô − õ_{t+1} (sum rule) are rounded to 16 bits (nearest);
+  δô = d · kw. δr̂ = (r̂ − r_t) (sum rule, 16 bits nearest) · K_REW. δô and δr̂ are stored, so stochastic.</p>
+</li>
+<li>
+<p>δs_t = δc + δq_s + W_d1ᵀ δh is carried to step t−1 as a 40-bit sum; there the head terms are added and
+  δs_t is rounded once (16 bits, stochastic). δgi = [γ_r, γ_z, γ_n] and δgh = [γ_r, γ_z, γ_n ⊙ r] are rounded
+  once each by the G7 rule (stochastic). Stochastic passes per step, in order: δô, δr̂, δm, δj, δs, δgi, δgh,
+  δu, δc, δk2, δk1, δp, δh. Lanes with v_t = 0 run the assimilate passes too (they draw) and pass δs_t = δc.</p>
+</li>
+<li>
+<p>ΔW: contributions are added window by window, then t, then in the order of the §7.2 pair table; the 40-bit
+  sum saturates after each. Steps with v_t = 0 take no part in E_g or the sums of the assimilate tensors.</p>
+</li>
+<li>
+<p>ΔW per unit: each contribution δ_i · input_j (exact product) is right-shifted from its exponent e_δ + e_in to
+  the tensor's reference E_g = max over (b, t) of (e_δ + e_in) (round half up), accumulated in 40 bits, then
+  rounded to 16 bits per unit (nearest). TRAIN_A computes E_g while it writes the records. Both TRAIN_B passes
+  use no randomness here, so the norm pass and the update pass see the same ΔW.</p>
+</li>
+<li>
+<p>‖g‖² from the 16-bit unit gradients, combined exactly as v2 <code>_clip_factor</code>; c = min(1, CLIP/‖g‖) in SF16
+  (integer square root and one division).</p>
+</li>
+<li>
+<p>AdamW per element as v2 <code>_apply</code>, with unit exponents in place of tensor exponents, and with every product
+  at most 16 × 16 bits (hardware decision H7.2):</p>
+</li>
+<li>
+<p>g = c·ΔW (16-bit, stochastic).</p>
+</li>
+<li>β·x is formed as x − (1−β)·x, with (1−β1) = 6554·2⁻¹⁶ and (1−β2) = 16777·2⁻²⁴ (the v2 values).</li>
+<li>m ← m − (1−β1)·m + (1−β1)·g (products exact; AdamW sums §9.1), rounded to INT8 per unit (stochastic).</li>
+<li>v ← √v² − (1−β2)·√v² + h², where √v² is decoded from the log8 code with the table P8[j] = 2^(j/8) in
+    Q14 (code 255 decodes as 0), and h = g·√(1−β2): the exact product g·2072 (√(1−β2) ≈ 2072·2⁻¹⁶)
+    right-shifted by 12, round half up; h² is exact (hardware report G12: scaling before squaring keeps
+    v ≠ 0 for every g ≠ 0). √v to log8 (stochastic, 5 random bits); nonzero v takes codes 0–254.</li>
+<li>W ← W − ALPHA·(m·N16)'·2^(−⌊log √v⌋) − LRWD·W, where N16[j] = 2^(−j/16) in Q14 and (m·N16)' is the exact
+    24-bit product right-shifted by 8, round half up; AdamW sums (§9.1), in the order W, −ALPHA term, −LRWD term;
+    rounded to INT16 with the new unit exponent
+    (stochastic). TRAIN_B also rewrites E_T for each tensor.
+  These intermediate roundings are ≈ 2⁻¹⁶ relative, far below the INT8 and log8 roundings of the state.</li>
+</ul>
+<h3 id="94-random-numbers">9.4 Random numbers</h3>
+<p>One counter-based generator (v2 ARX32, 6 rounds) with <strong>fixed round keys</strong> (hardware report G4): 0x26C7, 0xF9E1,
+0xC661, 0x4481, 0x770D, 0xAC4D (lowbias32(0x57A30000 + i) &amp; 0xFFFF). Draw i = ARX32(RNG_CTR + i); the host seeds
+the generator by writing <code>RNG_CTR</code>.
+Draws are consumed in the fixed processing order of each command, as defined by <code>golden_v3</code>. The 8 lanes draw
+in step (hardware decision H5.4): in a pass, the k-th value of lane l uses draw <code>RNG_CTR</code> + 8k + l, and every lane
+draws even when it is masked, so the counter advances by 8 per value. Only TRAIN_A
+(δ rounding) and TRAIN_B (AdamW) draw; INFER and REFRESH are deterministic.</p>
+<p><strong>Validated vs specified.</strong> The software check (§11) used per-tensor exponents for weights, m and √v and fp32
+weight gradients. The chip uses per-unit exponents (finer, needed so TRAIN_B can update one tile at a time) and
+40-bit ΔW accumulation. These are at least as precise; the golden model will be run in the MR.Q loop once to
+confirm (§12).</p>
+<hr />
+<h2 id="10-core-architecture-outline">10. Core architecture (outline)</h2>
+<p><img alt="Core block diagram" src="img/v3_core.svg" /></p>
+<ul>
+<li>
+<p><strong>Hard-wired control</strong> (H9): one step sequencer walking a fixed step table per command (constant logic,
+  generated from the same list that orders the golden model); no loadable microcode. The table has 448 entries
+  of 146 bits (<code>rtl/v3/src/ctrl/wm3_step_rom.v</code>).</p>
+</li>
+<li>
+<p><strong>MAC engine</strong> (hardware report H2): 16 multipliers; DOT mode 8 lanes × 2 products (forward and backward
+  matrix–vector products, every weight read serves 8 lanes), OUTER mode 1 × 16 (ΔW); one 16 × 16 × 40-bit
+  accumulator bank. INFER uses lane 0 only.</p>
+</li>
+<li>
+<p><strong>Dataflow</strong> (H3): one thing at a time; only the weight-tile and TRAIN_B record reads overlap the MAC issues.</p>
+</li>
+<li>
+<p><strong>On-core buffers</strong> (H4), flip-flops only: 2-tile weight buffer, 2-entry TRAIN_B record buffer, exponent file,
+  the accumulator. Lane vectors and staging are in the lane memory (port L).</p>
+</li>
+<li>
+<p><strong>Vector unit</strong> (H5): 8 identical lane copies working in step, each with a 16 × 16 multiplier, a 40-bit
+  aligner/adder (sum rule §9.1), the tanh table (constant), a rounder and its own ARX32 generator. Work is a
+  fixed list of one-operation passes over the lane memory; each rounding is a max pass, then a round pass.</p>
+</li>
+<li>
+<p><strong>Scalar unit</strong> (H6): an 8-input adder tree for the norm squares, a ≈ 58-bit accumulator, one subtractor
+  shared by a bit-serial square root and division (clip factor), and the exponent maxima (E_g, E_T).</p>
+</li>
+<li>
+<p><strong>AdamW</strong> (H7): runs on the vector unit as passes (log8 decode and encode, per-element shift added to each
+  lane); every product fits the 16 × 16 lane multiplier (§9.3).</p>
+</li>
+<li>
+<p><strong>Weight reuse</strong> comes from the lanes: every weight read serves 8 windows (TRAIN) or 8 lanes (REFRESH).
+  INFER (1 lane) is memory-bound by design.</p>
+</li>
+<li>
+<p>All hardware is designed new (hardware report <code>wm_chip_v3_hw_design.md</code>); no v2 RTL is reused.</p>
+</li>
+<li>Process: ICLAB 40 nm library, 200 MHz; the SRAM and the lane memory are outside the core and not in the
+  synthesis scope.</li>
+</ul>
+<hr />
+<h2 id="11-validation-status-software">11. Validation status (software)</h2>
+<p>Benchmark: DMC walker-walk, positions-only observations, action repeat 2, 250 control steps per episode.
+Agent: MR.Q critic + actor on the host, trained on the chip latents (<code>scripts/mrq_walker.py --enc chip</code>).
+Chip side simulated: window 24, one update per 2 steps (interleaved, live weights), batch 8.
+Eval = mean return of 3 evaluation episodes.</p>
+<table>
+<thead>
+<tr>
+<th>Setup</th>
+<th style="text-align: right;">Eval return</th>
+<th>Run</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stored latents only (no REFRESH), fp32</td>
+<td style="text-align: right;">levels off ≈ 250 (ep 200–350)</td>
+<td><code>chip_stored_s0</code>, <code>chip_stored600_s0</code></td>
+</tr>
+<tr>
+<td>Refilter every sample (16-step window; ≈20× chip compute, upper bound), fp32</td>
+<td style="text-align: right;">382 at ep 300</td>
+<td><code>chip_refilter_s0</code></td>
+</tr>
+<tr>
+<td>REFRESH k=8, fp32, ep 300</td>
+<td style="text-align: right;">399</td>
+<td><code>chip_ref8_s0</code></td>
+</tr>
+<tr>
+<td><strong>REFRESH k=8, fp32, avg of ep 500–600</strong></td>
+<td style="text-align: right;"><strong>449 (seed 0), 338 (seed 1); mean ≈ 394</strong></td>
+<td><code>chip_ref8_600_s0/s1</code></td>
+</tr>
+<tr>
+<td><strong>REFRESH k=8, chip formats (§9, <code>--chip-q</code>), avg of ep 500–600</strong></td>
+<td style="text-align: right;"><strong>420 (seed 0), 332 (seed 1); mean ≈ 376</strong></td>
+<td><code>chip_ref8q_600_s0/s1</code></td>
+</tr>
+<tr>
+<td><strong>Bit-exact golden model <code>golden_v3</code> as the chip (§12 step 3), REFRESH k=8</strong></td>
+<td style="text-align: right;"><strong>406 at ep 250, 424 at ep 300 (seed 0); 328 / 347 (seed 1)</strong>; <code>--chip-q</code> 323 / 320 and 271 / 301, fp32 354 / 399 and 265 / 306 on the same seeds</td>
+<td><code>golden_ref8_s0</code>, <code>golden_ref8_s1</code> (<code>scripts/mrq_golden.py</code>)</td>
+</tr>
+<tr>
+<td>MR.Q with its own GRU encoder (reference)</td>
+<td style="text-align: right;">485 (seed 0), 466 (seed 1)</td>
+<td><code>gru_s0/s1</code></td>
+</tr>
+</tbody>
+</table>
+<p>Logs: <code>outputs/mrq_walker/logs/</code>. REFRESH rates 1, 2 and 8 episodes per step all reach the refilter level by
+ep 250–300, so the chosen rate (k = 8) is the cheapest tested that works. With the chip formats, world-model
+loss is the same or lower than fp32 and the return is ≈ 5% lower on average (−29 on seed 0, −6 on seed 1),
+small next to the 110-point spread between seeds. Seed 0 started slower (320 vs 399 at ep 300), then caught up.</p>
+<p><code>--chip-q</code> is fake quantization (rounding at layer boundaries, float arithmetic in between, per-tensor
+exponents); it validates the formats, not the bit-level arithmetic. Window 24 is a user decision (2026-12-17).</p>
+<hr />
+<h2 id="12-verification-plan">12. Verification plan</h2>
+<ol>
+<li><strong>Formats in software:</strong> done (§11).</li>
+<li><strong>Golden model <code>golden_v3</code>:</strong> bit-exact Python reference of INFER, TRAIN_A, TRAIN_B and REFRESH operating on
+   a memory image in the §7 layout (vectors = memory snapshots before and after each command, plus registers).
+   A new self-contained module (hardware report G1): the v2 primitives that still hold (block-FP rounding,
+   ARX32) are copied in; nothing is imported from the v2 golden model.</li>
+<li><strong>Golden model in the loop:</strong> done (§11, <code>golden_ref8_s0</code>). Run MR.Q with <code>golden_v3</code> as the chip (1 seed, ≥ 300 episodes) and check it
+   learns like the <code>--chip-q</code> run (statistically, not bit for bit).</li>
+<li><strong>RTL testbench:</strong> behavioral dual-port SRAM; the testbench plays the host on port A and AXI4-Lite;
+   every command is checked by comparing the SRAM image (and registers) with the golden model.</li>
+<li><strong>System test:</strong> replay a full MR.Q episode sequence (INFER, TRAIN_A/B, REFRESH interleaved) from the golden
+   model and compare all outputs.</li>
+</ol>
+<h2 id="13-open-issues">13. Open issues</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Issue</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>O3</td>
+<td>Gap to MR.Q's own encoder (≈ 80 on average) and large seed spread; accepted as a known limitation</td>
+</tr>
+</tbody>
+</table></main>
+</body></html>

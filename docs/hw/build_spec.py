@@ -3,20 +3,19 @@
 
     pip install markdown            # once
     python3 docs/hw/build_spec.py   # writes docs/hw/wm_chip_design_spec.html (+ .pdf if Chrome is found)
+    python3 docs/hw/build_spec.py v3   # the v3 spec: wm_chip_v3_spec.html (+ .pdf); "hw" = v3 hardware design report
 
 The HTML loads the diagrams from img/ by relative path, so keep it next to the img/ folder.
 """
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import markdown
 
 HERE = Path(__file__).parent
-SRC = HERE / "wm_chip_design_spec.md"
-HTML = HERE / "wm_chip_design_spec.html"
-PDF = HERE / "wm_chip_design_spec.pdf"
 
 CSS = """
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#121314);--ink:light-dark(#16181b,#e8e9eb);
@@ -67,21 +66,37 @@ def fix_lists(md: str) -> str:
     return "\n".join(out) + "\n"
 
 
+DOCS = {
+    "v2": ("wm_chip_design_spec", "WM-chip v2: hardware design specification",
+           "A learning world-model accelerator macro, 65 nm, 200 MHz", SEARCH),
+    "v3": ("wm_chip_v3_spec", "WM-chip v3: specification",
+           "World-model inference and training co-processor with shared dual-port SRAM, 40 nm, 200 MHz",
+           "Hardware specification for a world-model co-processor chip: GRU world model inference, on-chip training "
+           "with BPTT and AdamW, replay refresh, shared dual-port SRAM, AXI4-Lite registers, number formats, "
+           "memory layout and verification plan, with block diagrams."),
+    "hw": ("wm_chip_v3_hw_design", "WM-chip v3: hardware design report",
+           "How the core is built, one decision at a time",
+           "Hardware design report for a world-model co-processor: decision log, MAC engine workload in three modes, "
+           "multiplier count analysis with memory bandwidth and deadline tables, and the next design steps."),
+}
+
+
 def main():
+    stem, title, subtitle, search = DOCS[sys.argv[1] if len(sys.argv) > 1 else "v2"]
+    SRC, HTML, PDF = (HERE / f"{stem}{ext}" for ext in (".md", ".html", ".pdf"))
     md = fix_lists(SRC.read_text())
     body = markdown.markdown(md, extensions=["tables", "fenced_code", "toc", "sane_lists"])
     # the first h1 and the metadata table go into the header
-    title = "WM-chip v2: hardware design specification"
     body = re.sub(r"<h1[^>]*>.*?</h1>\s*<p><strong>(.*?)</strong></p>", "", body, count=1, flags=re.S)
     links = "".join(f'<a href="#{i}">{t}</a>' for i, t in re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', body))
     html = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title}</title>
-<meta name="claude:search" content="{SEARCH}">
+<meta name="claude:search" content="{search}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono&display=swap" rel="stylesheet">
 <style>{CSS}</style></head><body>
-<header><div><h1>{title}</h1><p>A learning world-model accelerator macro, 65 nm, 200 MHz</p></div></header>
+<header><div><h1>{title}</h1><p>{subtitle}</p></div></header>
 <nav><div>{links}</div></nav>
 <main>{body}</main>
 </body></html>
